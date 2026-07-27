@@ -155,7 +155,7 @@ export default function CarouselView({ projects, career, education }: CarouselVi
               )}
               <span>{hoveredTitle.title}</span>
             </motion.div>
-          </div>
+          </motion.div>
         )}
       </AnimatePresence>
 

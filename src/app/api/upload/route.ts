@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
-import { r2Client, isR2Configured } from "@/lib/r2";
+import { getR2Client, isR2Configured } from "@/lib/r2";
 
 export async function POST(request: Request) {
   try {
@@ -33,6 +33,7 @@ export async function POST(request: Request) {
       const arrayBuffer = await file.arrayBuffer();
       const buffer = Buffer.from(arrayBuffer);
 
+      const r2Client = getR2Client();
       await r2Client.send(
         new PutObjectCommand({
           Bucket: bucketName,

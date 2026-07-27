@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { motion, AnimatePresence, useMotionValue } from "framer-motion";
 import { X, Maximize, ChevronLeft, ChevronRight } from "lucide-react";
 import { getVisualFeedItems } from "@/lib/cms";
 import SafariVideo from "@/components/SafariVideo";
@@ -42,8 +43,9 @@ const isVideo = (src?: string) => {
 export default function MasonryFeed({ className }: { className?: string } = {}) {
   const [feedItems, setFeedItems] = useState<FeedItem[]>(FALLBACK_FEED_DATA);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const [mousePos, setMousePos] = useState({ x: -100, y: -100 });
-  const [isHoveringBackdrop, setIsHoveringBackdrop] = useState(false);
+  const mouseX = useMotionValue(-100);
+  const mouseY = useMotionValue(-100);
+  const [isHoveringBackdrop, setIsHoveringBackdrop] = useState(true);
 
   const loadFeed = async () => {
     const items = await getVisualFeedItems();
@@ -103,11 +105,12 @@ export default function MasonryFeed({ className }: { className?: string } = {}) 
   useEffect(() => {
     if (selectedIndex === null) return;
     const handleMouseMove = (e: MouseEvent) => {
-      setMousePos({ x: e.clientX, y: e.clientY });
+      mouseX.set(e.clientX);
+      mouseY.set(e.clientY);
     };
     window.addEventListener("mousemove", handleMouseMove);
     return () => window.removeEventListener("mousemove", handleMouseMove);
-  }, [selectedIndex]);
+  }, [selectedIndex, mouseX, mouseY]);
 
   // Lock body scroll when modal is active
   useEffect(() => {
@@ -152,7 +155,7 @@ export default function MasonryFeed({ className }: { className?: string } = {}) 
         key={item.id}
         onClick={() => {
           setSelectedIndex(idx);
-          setIsHoveringBackdrop(false);
+          setIsHoveringBackdrop(true);
         }}
         className="group block w-full rounded-[12px] border border-white/12 overflow-hidden relative cursor-pointer shadow-lg bg-[#141414] h-auto"
       >
@@ -223,12 +226,15 @@ export default function MasonryFeed({ className }: { className?: string } = {}) 
 
           {/* Custom Floating Close Icon when hovering outside the image area */}
           {isHoveringBackdrop && (
-            <div
+            <motion.div
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.8 }}
               className="pointer-events-none fixed z-50 w-12 h-12 rounded-full bg-[#1D1D1D] flex items-center justify-center text-white shadow-2xl transition-transform duration-75 ease-out -translate-x-1/2 -translate-y-1/2"
-              style={{ left: `${mousePos.x}px`, top: `${mousePos.y}px` }}
+              style={{ x: mouseX, y: mouseY }}
             >
               <X size={20} strokeWidth={2} />
-            </div>
+            </motion.div>
           )}
 
           {/* Left Navigation Arrow */}

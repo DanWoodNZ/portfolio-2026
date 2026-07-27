@@ -1,14 +1,15 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useMotionValue } from "framer-motion";
 import { X } from "lucide-react";
 import { getHistoryPhotos, HistoryPhotoItem } from "@/lib/cms";
 import { INITIAL_HISTORY_PHOTOS } from "@/data/projects";
 
 export default function HistoryCard() {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
-  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
   const [isHoveringBackdrop, setIsHoveringBackdrop] = useState(true);
   const [photos, setPhotos] = useState<HistoryPhotoItem[]>(INITIAL_HISTORY_PHOTOS);
 
@@ -38,7 +39,8 @@ export default function HistoryCard() {
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
-      setMousePos({ x: e.clientX, y: e.clientY });
+      mouseX.set(e.clientX);
+      mouseY.set(e.clientY);
     };
     if (isLightboxOpen) {
       window.addEventListener("mousemove", handleMouseMove);
@@ -132,7 +134,7 @@ export default function HistoryCard() {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.8 }}
                 className="pointer-events-none fixed z-50 w-12 h-12 rounded-full bg-[#1D1D1D] flex items-center justify-center text-white shadow-2xl transition-transform duration-75 ease-out -translate-x-1/2 -translate-y-1/2"
-                style={{ left: `${mousePos.x}px`, top: `${mousePos.y}px` }}
+                style={{ x: mouseX, y: mouseY }}
               >
                 <X size={20} strokeWidth={2} />
               </motion.div>

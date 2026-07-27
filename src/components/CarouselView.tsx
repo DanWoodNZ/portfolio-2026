@@ -27,7 +27,8 @@ export default function CarouselView({ projects, career, education }: CarouselVi
   const [photos, setPhotos] = useState<HistoryPhotoItem[]>(INITIAL_HISTORY_PHOTOS);
   const [isDragging, setIsDragging] = useState(false);
   const [hoveredTitle, setHoveredTitle] = useState<{ title: string; is_locked?: boolean } | null>(null);
-  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
   const [isMediaReady, setIsMediaReady] = useState(false);
   const loadedMediaSlugs = useRef<Set<string>>(new Set());
   const hasInitializedLoop = useRef(false);
@@ -123,24 +124,26 @@ export default function CarouselView({ projects, career, education }: CarouselVi
 
   return (
     <div
-      onMouseMove={(e) => {
-        setMousePos({ x: e.clientX, y: e.clientY });
+      onPointerMove={(e) => {
+        mouseX.set(e.clientX);
+        mouseY.set(e.clientY);
       }}
       className="w-full relative overflow-x-hidden pt-24 sm:pt-32 md:pt-40 pb-24 font-sans select-none"
     >
       {/* Floating Hover Project Title Cursor Badge */}
       <AnimatePresence>
         {hoveredTitle && (
-          <div
+          <motion.div
             style={{
               position: "fixed",
-              left: mousePos.x + 14,
-              top: mousePos.y + 14,
+              x: mouseX,
+              y: mouseY,
               pointerEvents: "none",
               zIndex: 9999,
             }}
           >
             <motion.div
+              style={{ x: 14, y: 14 }}
               initial={{ opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.8 }}

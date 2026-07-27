@@ -45,4 +45,13 @@ const finalUrl = isSupabaseConfigured() ? rawUrl : "https://placeholder.supabase
 const finalKey = isSupabaseConfigured() ? rawKey : "placeholder";
 
 // Initialize Supabase client with dummy fallback if unconfigured or malformed to prevent runtime errors
-export const supabase = createClient(finalUrl, finalKey);
+export const supabase = createClient(finalUrl, finalKey, {
+  global: {
+    fetch: (...args) => {
+      return fetch(args[0], {
+        ...args[1],
+        cache: 'no-store',
+      });
+    },
+  },
+});

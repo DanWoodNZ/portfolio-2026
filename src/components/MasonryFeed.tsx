@@ -90,7 +90,7 @@ export default function MasonryFeed({ className }: { className?: string } = {}) 
       bc1?.close();
       bc2?.close();
     };
-  }, []);
+  }, [isInView]);
 
   const currentItem = selectedIndex !== null ? feedItems[selectedIndex] : null;
 

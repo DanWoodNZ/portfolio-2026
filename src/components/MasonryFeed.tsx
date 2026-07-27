@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence, useMotionValue } from "framer-motion";
+import { motion, AnimatePresence, useMotionValue, useInView } from "framer-motion";
 import { X, Maximize, ChevronLeft, ChevronRight } from "lucide-react";
 import { getVisualFeedItems } from "@/lib/cms";
 import SafariVideo from "@/components/SafariVideo";
@@ -55,7 +55,12 @@ export default function MasonryFeed({ className }: { className?: string } = {}) 
     }
   };
 
+  const containerRef = useRef<HTMLDivElement>(null);
+  const isInView = useInView(containerRef, { once: true, margin: "200px 0px" });
+
   useEffect(() => {
+    if (!isInView) return;
+
     const initFetch = async () => {
       await loadFeed();
     };
@@ -182,34 +187,38 @@ export default function MasonryFeed({ className }: { className?: string } = {}) 
   };
 
   return (
-    <section className={className || "w-full px-2"}>
-      {/* Mobile 1-Column Grid */}
-      <div className="flex flex-col gap-2 md:hidden">
-        {feedItems.map((item) => renderCard(item))}
-      </div>
+    <div ref={containerRef} className={`py-12 md:py-24 ${className || ""}`}>
+      {isInView && (
+        <>
+          {/* Mobile 1-Column Grid */}
+          <div className="flex flex-col gap-2 md:hidden">
+            {feedItems.map((item) => renderCard(item))}
+          </div>
 
-      {/* Tablet 2-Column Grid */}
-      <div className="hidden md:grid lg:hidden grid-cols-2 gap-2">
-        <div className="flex flex-col gap-2">
-          {feedItems.filter((_, i) => i % 2 === 0).map((item) => renderCard(item))}
-        </div>
-        <div className="flex flex-col gap-2">
-          {feedItems.filter((_, i) => i % 2 === 1).map((item) => renderCard(item))}
-        </div>
-      </div>
+          {/* Tablet 2-Column Grid */}
+          <div className="hidden md:grid lg:hidden grid-cols-2 gap-2">
+            <div className="flex flex-col gap-2">
+              {feedItems.filter((_, i) => i % 2 === 0).map((item) => renderCard(item))}
+            </div>
+            <div className="flex flex-col gap-2">
+              {feedItems.filter((_, i) => i % 2 === 1).map((item) => renderCard(item))}
+            </div>
+          </div>
 
-      {/* Desktop 3-Column Masonry Grid */}
-      <div className="hidden lg:grid grid-cols-3 gap-2">
-        <div className="flex flex-col gap-2">
-          {col1.map((item) => renderCard(item))}
-        </div>
-        <div className="flex flex-col gap-2">
-          {col2.map((item) => renderCard(item))}
-        </div>
-        <div className="flex flex-col gap-2">
-          {col3.map((item) => renderCard(item))}
-        </div>
-      </div>
+          {/* Desktop 3-Column Masonry Grid */}
+          <div className="hidden lg:grid grid-cols-3 gap-2">
+            <div className="flex flex-col gap-2">
+              {col1.map((item) => renderCard(item))}
+            </div>
+            <div className="flex flex-col gap-2">
+              {col2.map((item) => renderCard(item))}
+            </div>
+            <div className="flex flex-col gap-2">
+              {col3.map((item) => renderCard(item))}
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Lightbox Modal */}
       {currentItem && (
@@ -305,6 +314,6 @@ export default function MasonryFeed({ className }: { className?: string } = {}) 
           </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }

@@ -1,27 +1,42 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 export default function DvdGlobe() {
   const containerRef = useRef<HTMLDivElement>(null);
   const logoRef = useRef<HTMLImageElement>(null);
+  const [isMobile, setIsMobile] = useState(true);
 
   useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+
+  useEffect(() => {
+    if (isMobile) {
+      if (logoRef.current) {
+        logoRef.current.style.transform = 'none';
+      }
+      return;
+    }
+
     const container = containerRef.current;
     const logo = logoRef.current;
     if (!container || !logo) return;
 
     let animId: number;
-    // Initial position
     let x = 20;
     let y = 20;
-    // Speed in px per millisecond (~1.6 - 1.8 px per frame at 60fps)
     let vx = 0.12;
     let vy = 0.093;
     let lastTime = performance.now();
 
     const update = (now: number) => {
-      const dt = Math.min(now - lastTime, 50); // Cap dt to prevent huge jumps on tab switch
+      const dt = Math.min(now - lastTime, 50);
       lastTime = now;
 
       const containerWidth = container.clientWidth;
@@ -32,7 +47,6 @@ export default function DvdGlobe() {
       x += vx * dt;
       y += vy * dt;
 
-      // Check left/right bounds
       if (x <= 0) {
         x = 0;
         vx = Math.abs(vx);
@@ -43,7 +57,6 @@ export default function DvdGlobe() {
 
       const allowedHeight = Math.max(100, containerHeight - 160);
 
-      // Check top/bottom bounds
       if (y <= 0) {
         y = 0;
         vy = Math.abs(vy);
@@ -60,11 +73,8 @@ export default function DvdGlobe() {
     };
 
     animId = requestAnimationFrame(update);
-
-    return () => {
-      cancelAnimationFrame(animId);
-    };
-  }, []);
+    return () => cancelAnimationFrame(animId);
+  }, [isMobile]);
 
   return (
     <div
@@ -77,8 +87,8 @@ export default function DvdGlobe() {
         alt="Globe Brand"
         width={100}
         height={61}
-        className="w-[100px] h-[61px] object-contain absolute top-0 left-0 will-change-transform opacity-90"
-        style={{ transform: "translate3d(20px, 20px, 0)" }}
+        className="w-[100px] h-[61px] object-contain absolute top-6 left-6 md:top-0 md:left-0 will-change-transform opacity-90"
+        style={!isMobile ? { transform: "translate3d(20px, 20px, 0)" } : undefined}
       />
     </div>
   );

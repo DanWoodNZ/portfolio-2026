@@ -200,17 +200,8 @@ export default function CarouselView({ projects, career, education }: CarouselVi
         </h1>
       </motion.div>
 
-      {/* Tilted Infinite Projects Scroller - All projects fade in cleanly together once media is rendered/playing */}
-      <motion.div
-        initial={{ opacity: 0, filter: "blur(10px)" }}
-        animate={
-          isMediaReady
-            ? { opacity: 1, filter: "blur(0px)" }
-            : { opacity: 0, filter: "blur(10px)" }
-        }
-        transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full py-10 my-8 mb-16 md:mb-24 cursor-grab active:cursor-grabbing overflow-visible select-none"
-      >
+      {/* Tilted Infinite Projects Scroller */}
+      <div className="w-full py-10 my-8 mb-16 md:mb-24 cursor-grab active:cursor-grabbing overflow-visible select-none">
         <motion.div
           style={{ x }}
           drag="x"
@@ -275,31 +266,49 @@ export default function CarouselView({ projects, career, education }: CarouselVi
                   }}
                   className="block w-full rounded-[20px] overflow-hidden bg-[#121212] shadow-[0_20px_50px_rgba(0,0,0,0.8)] transition-transform duration-300 hover:scale-[1.02] relative aspect-[4/3]"
                 >
-                  {isVideoUrl(project.thumbnail) ? (
-                    <SafariVideo
-                      src={project.thumbnail}
-                      draggable={false}
-                      onDragStart={(e) => e.preventDefault()}
-                      onLoadedData={handleMediaReady}
-                      onPlaying={handleMediaReady}
-                      className="w-full h-full object-cover pointer-events-none block select-none"
-                    />
-                  ) : (
-                    <img
-                      src={project.thumbnail || "/assets/misc/placeholder.jpg"}
-                      alt={project.title}
-                      draggable={false}
-                      onDragStart={(e) => e.preventDefault()}
-                      onLoad={handleMediaReady}
-                      className="w-full h-full object-cover pointer-events-none block select-none"
-                    />
-                  )}
+                  {/* Skeleton Overlay */}
+                  <motion.div
+                    initial={{ opacity: 1 }}
+                    animate={{ opacity: isMediaReady ? 0 : 1 }}
+                    transition={{ duration: 0.5, ease: "easeInOut" }}
+                    className="absolute inset-0 z-20 bg-[#121212] pointer-events-none"
+                  >
+                    <div className="w-full h-full bg-white/[0.03] animate-pulse" />
+                  </motion.div>
+
+                  {/* Real Media */}
+                  <motion.div
+                    initial={{ opacity: 0, filter: "blur(10px)", scale: 1.05 }}
+                    animate={isMediaReady ? { opacity: 1, filter: "blur(0px)", scale: 1 } : { opacity: 0, filter: "blur(10px)", scale: 1.05 }}
+                    transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute inset-0 z-10"
+                  >
+                    {isVideoUrl(project.thumbnail) ? (
+                      <SafariVideo
+                        src={project.thumbnail}
+                        draggable={false}
+                        onDragStart={(e) => e.preventDefault()}
+                        onLoadedData={handleMediaReady}
+                        onPlaying={handleMediaReady}
+                        className="w-full h-full object-cover pointer-events-none block select-none"
+                      />
+                    ) : (
+                      <img
+                        src={project.thumbnail || "/assets/misc/placeholder.jpg"}
+                        alt={project.title}
+                        draggable={false}
+                        onDragStart={(e) => e.preventDefault()}
+                        onLoad={handleMediaReady}
+                        className="w-full h-full object-cover pointer-events-none block select-none"
+                      />
+                    )}
+                  </motion.div>
                 </Link>
               </div>
             );
           })}
         </motion.div>
-      </motion.div>
+      </div>
 
       {/* Split Bio & History Section */}
       <div className="w-full px-[80px] max-w-[1400px] mx-auto mt-40 md:mt-48 mb-32 space-y-40">

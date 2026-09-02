@@ -335,11 +335,11 @@ export default function CarouselView({ projects, career, education }: CarouselVi
             </p>
           </div>
 
-          <div className="relative flex items-center justify-center lg:justify-end min-h-[320px] sm:min-h-[380px] pt-4">
-            <div className="w-[280px] sm:w-[340px] aspect-[4/3] rounded-[16px] overflow-hidden bg-black border-4 border-white shadow-2xl transform rotate-[-6deg] absolute left-4 sm:left-12 top-0 z-10">
+          <div className="relative flex items-center justify-center lg:justify-end min-h-[320px] sm:min-h-[380px] pt-4 group">
+            <div className="w-[280px] sm:w-[340px] aspect-[4/3] rounded-[16px] overflow-hidden bg-black border-4 border-white shadow-2xl transform rotate-[-6deg] absolute left-4 sm:left-12 top-0 z-10 transition-all duration-300 ease-out group-hover:translate-x-12 group-hover:rotate-[4deg]">
               <img src={p0.src} alt={p0.alt} className="w-full h-full object-cover" />
             </div>
-            <div className="w-[280px] sm:w-[340px] aspect-[4/3] rounded-[16px] overflow-hidden bg-black border-4 border-white shadow-2xl transform rotate-[5deg] relative z-20 mt-16 ml-24 sm:ml-36">
+            <div className="w-[280px] sm:w-[340px] aspect-[4/3] rounded-[16px] overflow-hidden bg-black border-4 border-white shadow-2xl transform rotate-[5deg] relative z-20 mt-16 ml-24 sm:ml-36 transition-all duration-300 ease-out group-hover:-translate-x-12 group-hover:rotate-[-4deg]">
               <img src={p1.src} alt={p1.alt} className="w-full h-full object-cover" />
             </div>
           </div>
@@ -347,11 +347,11 @@ export default function CarouselView({ projects, career, education }: CarouselVi
 
         {/* Bottom Row: Photos + Life */}
         <ScrollFadeIn delay={0.15} className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
-          <div className="relative flex items-center justify-center lg:justify-start min-h-[320px] sm:min-h-[380px] order-2 lg:order-1 pt-4">
-            <div className="w-[280px] sm:w-[340px] aspect-[4/3] rounded-[16px] overflow-hidden bg-black border-4 border-white shadow-2xl transform rotate-[6deg] absolute left-4 sm:left-8 top-0 z-10">
+          <div className="relative flex items-center justify-center lg:justify-start min-h-[320px] sm:min-h-[380px] order-2 lg:order-1 pt-4 group">
+            <div className="w-[280px] sm:w-[340px] aspect-[4/3] rounded-[16px] overflow-hidden bg-black border-4 border-white shadow-2xl transform rotate-[6deg] absolute left-4 sm:left-8 top-0 z-10 transition-all duration-300 ease-out group-hover:-translate-x-12 group-hover:rotate-[-4deg]">
               <img src={p2.src} alt={p2.alt} className="w-full h-full object-cover" />
             </div>
-            <div className="w-[280px] sm:w-[340px] aspect-[4/3] rounded-[16px] overflow-hidden bg-black border-4 border-white shadow-2xl transform rotate-[-5deg] relative z-20 mt-16 ml-24 sm:ml-36">
+            <div className="w-[280px] sm:w-[340px] aspect-[4/3] rounded-[16px] overflow-hidden bg-black border-4 border-white shadow-2xl transform rotate-[-5deg] relative z-20 mt-16 ml-24 sm:ml-36 transition-all duration-300 ease-out group-hover:translate-x-12 group-hover:rotate-[4deg]">
               <img src={p3.src} alt={p3.alt} className="w-full h-full object-cover" />
             </div>
           </div>

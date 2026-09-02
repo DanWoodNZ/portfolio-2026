@@ -1,16 +1,14 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence, useMotionValue } from "framer-motion";
-import { X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { motion, AnimatePresence } from "framer-motion";
+import { X, ChevronLeft, ChevronRight } from "lucide-react";
 import { getHistoryPhotos, HistoryPhotoItem } from "@/lib/cms";
 import { INITIAL_HISTORY_PHOTOS } from "@/data/projects";
 
 export default function HistoryCard() {
-  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
-  const mouseX = useMotionValue(0);
-  const mouseY = useMotionValue(0);
-  const [isHoveringBackdrop, setIsHoveringBackdrop] = useState(true);
+  const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null);
   const [photos, setPhotos] = useState<HistoryPhotoItem[]>(INITIAL_HISTORY_PHOTOS);
 
   useEffect(() => {
@@ -37,22 +35,32 @@ export default function HistoryCard() {
     };
   }, []);
 
+  const goNext = () => {
+    setSelectedPhotoIndex((prev) =>
+      prev !== null ? (prev + 1) % photos.length : null
+    );
+  };
+
+  const goPrev = () => {
+    setSelectedPhotoIndex((prev) =>
+      prev !== null ? (prev - 1 + photos.length) % photos.length : null
+    );
+  };
+
   useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      mouseX.set(e.clientX);
-      mouseY.set(e.clientY);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (selectedPhotoIndex === null) return;
+      if (e.key === "Escape") setSelectedPhotoIndex(null);
+      if (e.key === "ArrowRight") goNext();
+      if (e.key === "ArrowLeft") goPrev();
     };
-    if (isLightboxOpen) {
-      window.addEventListener("mousemove", handleMouseMove);
-    }
-    return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-    };
-  }, [isLightboxOpen]);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedPhotoIndex, photos.length]);
 
   // Lock body scroll when lightbox is open
   useEffect(() => {
-    if (isLightboxOpen) {
+    if (selectedPhotoIndex !== null) {
       document.body.style.overflow = "hidden";
     } else {
       document.body.style.overflow = "unset";
@@ -60,7 +68,7 @@ export default function HistoryCard() {
     return () => {
       document.body.style.overflow = "unset";
     };
-  }, [isLightboxOpen]);
+  }, [selectedPhotoIndex]);
 
   const STACK_STYLES = [
     { outer: "top-0 left-0 animate-float-1 z-10", inner: "group-hover/stack:-translate-x-1 group-hover/stack:-translate-y-1 group-hover/stack:-rotate-8" },
@@ -75,16 +83,14 @@ export default function HistoryCard() {
         {/* Top-Left Polaroid Stack Area */}
         <div
           className="relative w-full h-[140px] md:h-[160px] flex items-start justify-start cursor-pointer group/stack pt-1 pl-1"
-          onClick={() => setIsLightboxOpen(true)}
+          onClick={() => setSelectedPhotoIndex(0)}
         >
-          {!isLightboxOpen &&
-            photos.slice(0, 4).map((photo, idx) => {
+          {photos.slice(0, 4).map((photo, idx) => {
               const style = STACK_STYLES[idx % STACK_STYLES.length];
               return (
                 <div key={photo.id || idx} className={`absolute ${style.outer}`}>
                   <motion.div
-                    layoutId={`polaroid-${idx}`}
-                    transition={{ type: "spring", stiffness: 320, damping: 26, mass: 1 }}
+                    transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
                     className={`w-[80px] h-[80px] rounded-[8px] bg-white p-1 shadow-xl overflow-hidden transition-all duration-300 ease-out group-hover/stack:scale-105 group-hover/stack:z-50 ${style.inner}`}
                   >
                     <img
@@ -110,66 +116,87 @@ export default function HistoryCard() {
       </div>
 
       {/* Fullscreen Lightbox Modal */}
-      <AnimatePresence>
-        {isLightboxOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 md:p-12">
-            {/* Backdrop with subtle fade and blur */}
-            <motion.div
+      {typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {selectedPhotoIndex !== null && (
+            <motion.div 
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.35, ease: "easeInOut" }}
-              className="absolute inset-0 bg-black/85 backdrop-blur-md cursor-none"
-              onClick={() => setIsLightboxOpen(false)}
-              onMouseEnter={() => setIsHoveringBackdrop(true)}
-              onMouseMove={() => {
-                if (!isHoveringBackdrop) setIsHoveringBackdrop(true);
-              }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3, ease: "easeInOut" }}
+            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 md:p-12"
+          >
+            {/* Backdrop with subtle fade and blur */}
+            <div
+              className="absolute inset-0 bg-black/85 backdrop-blur-md"
+              onClick={() => setSelectedPhotoIndex(null)}
             />
 
-            {/* Custom Floating Close Icon following cursor when hovering outside */}
-            {isHoveringBackdrop && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.8 }}
-                className="pointer-events-none fixed z-50 w-12 h-12 rounded-full bg-[#1D1D1D] flex items-center justify-center text-white shadow-2xl transition-transform duration-75 ease-out -translate-x-1/2 -translate-y-1/2"
-                style={{ x: mouseX, y: mouseY }}
-              >
-                <X size={20} strokeWidth={2} />
-              </motion.div>
-            )}
+            {/* Static Top-Right Close Icon */}
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedPhotoIndex(null);
+              }}
+              className="fixed top-4 right-4 md:top-8 md:right-8 z-50 w-12 h-12 rounded-full bg-[#1D1D1D] flex items-center justify-center text-white hover:scale-105 transition-all shadow-2xl cursor-pointer"
+              aria-label="Close"
+            >
+              <X size={20} strokeWidth={2} />
+            </button>
 
-            {/* Lightbox 4-Photo Polaroid Grid Container (normal cursor when inside) */}
+            {/* Left Navigation Arrow */}
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                goPrev();
+              }}
+              className="fixed left-4 md:left-8 z-50 w-12 h-12 rounded-full bg-[#1D1D1D] flex items-center justify-center text-white hover:scale-105 transition-all shadow-2xl cursor-pointer"
+              aria-label="Previous"
+            >
+              <ChevronLeft size={24} strokeWidth={2} />
+            </button>
+
+            {/* Right Navigation Arrow */}
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                goNext();
+              }}
+              className="fixed right-4 md:right-8 z-50 w-12 h-12 rounded-full bg-[#1D1D1D] flex items-center justify-center text-white hover:scale-105 transition-all shadow-2xl cursor-pointer"
+              aria-label="Next"
+            >
+              <ChevronRight size={24} strokeWidth={2} />
+            </button>
+
+            {/* Lightbox Content Container */}
             <div
-              className="relative z-10 w-full max-w-5xl max-h-[90vh] overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 p-6 md:p-8 cursor-default"
-              onMouseEnter={() => setIsHoveringBackdrop(false)}
-              onMouseLeave={() => setIsHoveringBackdrop(true)}
+              className="relative z-10 w-full max-w-4xl flex flex-col items-center justify-center p-4 md:p-8 cursor-default animate-in zoom-in-95 duration-300"
               onClick={(e) => e.stopPropagation()}
             >
-              {photos.map((photo, idx) => {
-                const rotations = ["rotate-[-2deg]", "rotate-[2deg]", "rotate-[1deg]", "rotate-[-1deg]"];
-                const rot = rotations[idx % rotations.length];
-                return (
-                  <div key={photo.id || idx}>
-                    <motion.div
-                      layoutId={`polaroid-${idx}`}
-                      transition={{ type: "spring", stiffness: 320, damping: 26, mass: 1 }}
-                      className={`bg-white p-1.5 md:p-2 rounded-[12px] shadow-2xl transition-transform duration-300 hover:scale-[1.02] ${rot} hover:rotate-0`}
-                    >
-                      <img
-                        src={photo.src}
-                        alt={photo.alt || "History photo"}
-                        className="w-full aspect-[4/3] object-cover rounded-[6px]"
-                      />
-                    </motion.div>
-                  </div>
-                );
-              })}
+              <div className="relative flex items-center justify-center max-w-full max-h-[85vh]">
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={selectedPhotoIndex}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="bg-white p-2 md:p-3 rounded-[12px] shadow-2xl"
+                  >
+                    <img
+                    src={photos[selectedPhotoIndex]?.src}
+                    alt={photos[selectedPhotoIndex]?.alt || "History photo"}
+                    className="max-w-full max-h-[80vh] w-auto h-auto object-contain block mx-auto rounded-[6px]"
+                  />
+                </motion.div>
+                </AnimatePresence>
+              </div>
             </div>
-          </div>
-        )}
-      </AnimatePresence>
+          </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
     </>
   );
 }

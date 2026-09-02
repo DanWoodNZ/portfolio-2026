@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useMotionValue, useInView } from "framer-motion";
 import { X, Maximize, ChevronLeft, ChevronRight } from "lucide-react";
 import { getVisualFeedItems } from "@/lib/cms";
@@ -43,9 +44,6 @@ const isVideo = (src?: string) => {
 export default function MasonryFeed({ className }: { className?: string } = {}) {
   const [feedItems, setFeedItems] = useState<FeedItem[]>(FALLBACK_FEED_DATA);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const mouseX = useMotionValue(-100);
-  const mouseY = useMotionValue(-100);
-  const [isHoveringBackdrop, setIsHoveringBackdrop] = useState(true);
 
   const loadFeed = async () => {
     const items = await getVisualFeedItems();
@@ -106,16 +104,7 @@ export default function MasonryFeed({ className }: { className?: string } = {}) 
     );
   };
 
-  // Track mouse coordinates for floating close button
-  useEffect(() => {
-    if (selectedIndex === null) return;
-    const handleMouseMove = (e: MouseEvent) => {
-      mouseX.set(e.clientX);
-      mouseY.set(e.clientY);
-    };
-    window.addEventListener("mousemove", handleMouseMove);
-    return () => window.removeEventListener("mousemove", handleMouseMove);
-  }, [selectedIndex, mouseX, mouseY]);
+  // Track mouse coordinates for floating close button removed
 
   // Lock body scroll when modal is active
   useEffect(() => {
@@ -160,7 +149,6 @@ export default function MasonryFeed({ className }: { className?: string } = {}) 
         key={item.id}
         onClick={() => {
           setSelectedIndex(idx);
-          setIsHoveringBackdrop(true);
         }}
         className="group block w-full rounded-[12px] border border-white/12 overflow-hidden relative cursor-pointer shadow-lg bg-[#141414] h-auto"
       >
@@ -221,30 +209,33 @@ export default function MasonryFeed({ className }: { className?: string } = {}) 
       )}
 
       {/* Lightbox Modal */}
-      {currentItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 md:p-12 animate-in fade-in duration-300">
-          {/* Backdrop with subtle fade and blur */}
-          <div
-            className="absolute inset-0 bg-black/85 backdrop-blur-md cursor-none"
-            onClick={() => setSelectedIndex(null)}
-            onMouseEnter={() => setIsHoveringBackdrop(true)}
-            onMouseMove={() => {
-              if (!isHoveringBackdrop) setIsHoveringBackdrop(true);
-            }}
-          />
-
-          {/* Custom Floating Close Icon when hovering outside the image area */}
-          {isHoveringBackdrop && (
+      {typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {currentItem && (
             <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.8 }}
-              className="pointer-events-none fixed z-50 w-12 h-12 rounded-full bg-[#1D1D1D] flex items-center justify-center text-white shadow-2xl transition-transform duration-75 ease-out -translate-x-1/2 -translate-y-1/2"
-              style={{ x: mouseX, y: mouseY }}
-            >
-              <X size={20} strokeWidth={2} />
-            </motion.div>
-          )}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3, ease: "easeInOut" }}
+            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 md:p-12"
+          >
+            {/* Backdrop with subtle fade and blur */}
+            <div
+              className="absolute inset-0 bg-black/85 backdrop-blur-md"
+              onClick={() => setSelectedIndex(null)}
+            />
+
+          {/* Static Top-Right Close Icon */}
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedIndex(null);
+            }}
+            className="fixed top-4 right-4 md:top-8 md:right-8 z-50 w-12 h-12 rounded-full bg-[#1D1D1D] flex items-center justify-center text-white hover:scale-105 transition-all shadow-2xl cursor-pointer"
+            aria-label="Close"
+          >
+            <X size={20} strokeWidth={2} />
+          </button>
 
           {/* Left Navigation Arrow */}
           <button
@@ -252,8 +243,6 @@ export default function MasonryFeed({ className }: { className?: string } = {}) 
               e.stopPropagation();
               goPrev();
             }}
-            onMouseEnter={() => setIsHoveringBackdrop(false)}
-            onMouseLeave={() => setIsHoveringBackdrop(true)}
             className="fixed left-4 md:left-8 z-50 w-12 h-12 rounded-full bg-[#1D1D1D] flex items-center justify-center text-white hover:scale-105 transition-all shadow-2xl cursor-pointer"
             aria-label="Previous"
           >
@@ -266,8 +255,6 @@ export default function MasonryFeed({ className }: { className?: string } = {}) 
               e.stopPropagation();
               goNext();
             }}
-            onMouseEnter={() => setIsHoveringBackdrop(false)}
-            onMouseLeave={() => setIsHoveringBackdrop(true)}
             className="fixed right-4 md:right-8 z-50 w-12 h-12 rounded-full bg-[#1D1D1D] flex items-center justify-center text-white hover:scale-105 transition-all shadow-2xl cursor-pointer"
             aria-label="Next"
           >
@@ -277,8 +264,6 @@ export default function MasonryFeed({ className }: { className?: string } = {}) 
           {/* Lightbox Content Container */}
           <div
             className="relative z-10 w-full max-w-4xl flex flex-col items-center justify-center p-4 md:p-8 cursor-default animate-in zoom-in-95 duration-300"
-            onMouseEnter={() => setIsHoveringBackdrop(false)}
-            onMouseLeave={() => setIsHoveringBackdrop(true)}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Image Container */}
@@ -312,7 +297,10 @@ export default function MasonryFeed({ className }: { className?: string } = {}) 
               </span>
             </div>
           </div>
-        </div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
       )}
     </div>
   );

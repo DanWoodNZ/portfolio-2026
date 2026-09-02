@@ -236,7 +236,11 @@ export async function getProjects(): Promise<CMSProject[]> {
         const normalized = data.map((item: any) => normalizeProject(item));
         if (typeof window !== "undefined") {
           try {
-            localStorage.setItem("cms_local_projects_override", JSON.stringify(normalized));
+            const newStr = JSON.stringify(normalized);
+            const oldStr = localStorage.getItem("cms_local_projects_override");
+            if (newStr !== oldStr) {
+              localStorage.setItem("cms_local_projects_override", newStr);
+            }
           } catch (e) { }
         }
         return normalized;

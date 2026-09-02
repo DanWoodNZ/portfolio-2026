@@ -19,7 +19,6 @@ export default function SafariVideo({
 }: SafariVideoProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  // Sync DOM property muted state and explicitly trigger play on mount/src change for WebKit/iOS Safari
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
@@ -29,39 +28,47 @@ export default function SafariVideo({
     el.setAttribute("playsinline", "true");
     el.setAttribute("webkit-playsinline", "true");
 
-    if (autoPlay) {
-      const playPromise = el.play();
-      if (playPromise !== undefined) {
-        playPromise.catch((err) => {
-          // Autoplay blocked by Low Power Mode or iOS interaction policy
-        });
-      }
-    }
-  }, [src, autoPlay]);
+    let observer: IntersectionObserver;
 
-  const setVideoRef = useCallback((el: HTMLVideoElement | null) => {
-    videoRef.current = el;
-    if (el) {
-      el.defaultMuted = true;
-      el.muted = true;
-      el.setAttribute("playsinline", "true");
-      el.setAttribute("webkit-playsinline", "true");
-      if (autoPlay) {
-        el.play().catch(() => {});
-      }
+    if (autoPlay) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              const playPromise = el.play();
+              if (playPromise !== undefined) {
+                playPromise.catch(() => {
+                  // Autoplay blocked by Low Power Mode or iOS interaction policy
+                });
+              }
+            } else {
+              el.pause();
+            }
+          });
+        },
+        { threshold: 0.1 }
+      );
+      
+      observer.observe(el);
     }
-  }, [autoPlay]);
+
+    return () => {
+      if (observer) {
+        observer.disconnect();
+      }
+    };
+  }, [src, autoPlay]);
 
   return (
     <video
-      ref={setVideoRef}
+      ref={videoRef}
       src={src}
-      autoPlay={autoPlay}
       loop={loop}
       muted={muted}
       playsInline={playsInline}
       preload={preload}
       className={className}
+      style={{ willChange: "transform", transform: "translateZ(0)", WebkitTransform: "translateZ(0)" }}
       {...props}
     />
   );

@@ -102,11 +102,11 @@ export function notifyTabsOfChange(eventType = "storage-update") {
       window.dispatchEvent(new Event("visual-feed-updated"));
       window.dispatchEvent(new Event("history-updated"));
       window.dispatchEvent(new Event("career-updated"));
-    } catch (e) {}
+    } catch (e) { }
 
     try {
       localStorage.setItem("cms_last_update", `${eventType}_${Date.now()}`);
-    } catch (e) {}
+    } catch (e) { }
 
     try {
       const bc1 = new BroadcastChannel("cms_channel");
@@ -115,7 +115,7 @@ export function notifyTabsOfChange(eventType = "storage-update") {
       const bc2 = new BroadcastChannel("portfolio-sync");
       bc2.postMessage({ type: eventType, timestamp: Date.now() });
       bc2.close();
-    } catch (e) {}
+    } catch (e) { }
   }
 }
 
@@ -135,9 +135,20 @@ export function setProjectUnlocked(slug: string): void {
     try {
       sessionStorage.setItem(`unlocked_project_${slug}`, "true");
       window.dispatchEvent(new Event("project-unlocked"));
-    } catch (e) {}
+    } catch (e) { }
   }
 }
+
+const getThumbnailForSlug = (slug?: string) => {
+  if (!slug) return "/assets/misc/placeholder.jpg";
+  const lowerSlug = slug.toLowerCase();
+  if (lowerSlug.includes("current-card-ordering")) return "/assets/thumbnails/current-card-ordering-thumb.mp4";
+  if (lowerSlug.includes("current-dd") || lowerSlug.includes("direct-deposit")) return "/assets/thumbnails/current-dd-thumb.mp4";
+  if (lowerSlug.includes("current-discover")) return "/assets/thumbnails/current-discover-thumb.mp4";
+  if (lowerSlug.includes("kismet")) return "/assets/thumbnails/kismet-thumb.mp4";
+  if (lowerSlug.includes("tmrw")) return "/assets/thumbnails/tmrw-thumb.mp4";
+  return "/assets/misc/placeholder.jpg";
+};
 
 const normalizeProject = (item: any): CMSProject => {
   const sections =
@@ -160,18 +171,18 @@ const normalizeProject = (item: any): CMSProject => {
       : item.media_gallery || [];
   const normalizedGallery: MediaGalleryItem[] = Array.isArray(gallery)
     ? gallery.map((g: any, idx: number) => ({
-        id: g.id || `gallery-${idx}`,
-        url: normalizeImage(g.url),
-        type: g.type === "video" || isVideoUrl(g.url) ? "video" : "image",
-        order_index: g.order_index ?? idx + 1,
-      }))
+      id: g.id || `gallery-${idx}`,
+      url: normalizeImage(g.url),
+      type: g.type === "video" || isVideoUrl(g.url) ? "video" : "image",
+      order_index: g.order_index ?? idx + 1,
+    }))
     : [];
 
   return {
     ...item,
     is_locked: !!item.is_locked,
     password: item.password || "",
-    thumbnail: normalizeImage(item.thumbnail),
+    thumbnail: getThumbnailForSlug(item.slug),
     highlights: (typeof item.highlights === "string"
       ? JSON.parse(item.highlights)
       : Array.isArray(item.highlights) ? item.highlights : []
@@ -193,7 +204,7 @@ const getInitialProjects = (): CMSProject[] => {
       if (stored) {
         return JSON.parse(stored).map((p: any) => normalizeProject(p));
       }
-    } catch (e) {}
+    } catch (e) { }
   }
   return SEED_PROJECTS.map((p, idx) =>
     normalizeProject({
@@ -226,7 +237,7 @@ export async function getProjects(): Promise<CMSProject[]> {
         if (typeof window !== "undefined") {
           try {
             localStorage.setItem("cms_local_projects_override", JSON.stringify(normalized));
-          } catch (e) {}
+          } catch (e) { }
         }
         return normalized;
       } else if (error) {
@@ -287,7 +298,7 @@ export async function createProject(project: Partial<CMSProject>): Promise<{ suc
 
       const all = await getProjects();
       if (typeof window !== "undefined") {
-        try { localStorage.setItem("cms_local_projects_override", JSON.stringify(all)); } catch (e) {}
+        try { localStorage.setItem("cms_local_projects_override", JSON.stringify(all)); } catch (e) { }
       }
       notifyTabsOfChange("projects-updated");
       return { success: true, id: data?.id || newSlug, warning };
@@ -345,7 +356,7 @@ export async function updateProject(id: string, updates: Partial<CMSProject>): P
           const current = await getProjects();
           const updated = current.map((p) => (p.id === id ? { ...p, ...updates } : p));
           localStorage.setItem("cms_local_projects_override", JSON.stringify(updated));
-        } catch (e) {}
+        } catch (e) { }
       }
       notifyTabsOfChange("projects-updated");
       return { success: true, warning };
@@ -386,7 +397,7 @@ export async function deleteProject(id: string): Promise<{ success: boolean; err
           const current = await getProjects();
           const updated = current.filter((p) => p.id !== id);
           localStorage.setItem("cms_local_projects_override", JSON.stringify(updated));
-        } catch (e) {}
+        } catch (e) { }
       }
       notifyTabsOfChange("projects-updated");
       return { success: true };
@@ -426,7 +437,7 @@ export async function saveProjectsOrder(projects: CMSProject[]): Promise<{ succe
         }
       }
       if (typeof window !== "undefined") {
-        try { localStorage.setItem("cms_local_projects_override", JSON.stringify(reordered)); } catch (e) {}
+        try { localStorage.setItem("cms_local_projects_override", JSON.stringify(reordered)); } catch (e) { }
       }
       notifyTabsOfChange("projects-updated");
       return { success: true };

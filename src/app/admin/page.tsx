@@ -124,7 +124,6 @@ export default function AdminDashboardPage() {
   const [formYear, setFormYear] = useState("");
   const [formOrder, setFormOrder] = useState<number>(1);
   const [formHighlights, setFormHighlights] = useState<string[]>([]);
-  const [formThumbnail, setFormThumbnail] = useState<string>("/assets/misc/placeholder.jpg");
   const [formSections, setFormSections] = useState<any[]>([]);
   const [formMediaGallery, setFormMediaGallery] = useState<MediaGalleryItem[]>([]);
   const [draggedSecIdx, setDraggedSecIdx] = useState<number | null>(null);
@@ -520,7 +519,6 @@ export default function AdminDashboardPage() {
     setFormOrder(proj.order_index);
     const hils = (proj.highlights || []).map((h: any) => (typeof h === "string" ? h : h?.text || ""));
     setFormHighlights(hils);
-    setFormThumbnail(proj.thumbnail || "/assets/misc/placeholder.jpg");
     const secs = proj.sections ? JSON.parse(JSON.stringify(proj.sections)) : [];
     const gal = proj.media_gallery ? JSON.parse(JSON.stringify(proj.media_gallery)) : [];
     setFormSections(secs);
@@ -535,7 +533,6 @@ export default function AdminDashboardPage() {
         year: proj.year,
         order: proj.order_index,
         highlights: hils,
-        thumbnail: proj.thumbnail || "/assets/misc/placeholder.jpg",
         sections: secs,
         media_gallery: gal,
         is_locked: !!proj.is_locked,
@@ -553,7 +550,6 @@ export default function AdminDashboardPage() {
       year: formYear,
       order: formOrder,
       highlights: formHighlights,
-      thumbnail: formThumbnail,
       sections: formSections,
       media_gallery: formMediaGallery,
       is_locked: formIsLocked,
@@ -683,19 +679,6 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleThumbnailUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      showNotification("Uploading thumbnail to Cloudflare R2...");
-      const { url } = await uploadToR2(file);
-      const cleanUrl = url.replace(/([^:]\/)\/+/g, "$1");
-      setFormThumbnail(cleanUrl);
-      showNotification("Thumbnail uploaded!");
-    } catch (err: any) {
-      showNotification("Upload failed: " + err.message);
-    }
-  };
 
   const handleGalleryMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -770,7 +753,6 @@ export default function AdminDashboardPage() {
         year: formYear,
         order_index: formOrder,
         highlights: cleanHighlights,
-        thumbnail: formThumbnail,
         sections: formSections,
         media_gallery: formMediaGallery,
         is_locked: formIsLocked,
@@ -793,7 +775,6 @@ export default function AdminDashboardPage() {
         year: formYear,
         order_index: formOrder,
         highlights: cleanHighlights,
-        thumbnail: formThumbnail,
         sections: formSections,
         media_gallery: formMediaGallery,
         is_locked: formIsLocked,
@@ -913,7 +894,6 @@ export default function AdminDashboardPage() {
       year: dummyYear,
       order_index: slotOrder,
       highlights: dummyHighlights,
-      thumbnail: "/assets/misc/placeholder.jpg",
       sections: dummySections,
       media_gallery: [],
     });
@@ -1218,56 +1198,6 @@ export default function AdminDashboardPage() {
                 </h3>
               </div>
 
-              {/* Project Thumbnail Upload */}
-              <div className="w-full max-w-[340px] mb-4">
-                <label className="block text-[10px] font-mono text-white/50 mb-1.5">
-                  PROJECT THUMBNAIL *
-                </label>
-                <label
-                  title="Tap to upload project thumbnail image or video"
-                  className="cursor-pointer block group w-full"
-                >
-                  <input
-                    type="file"
-                    accept="image/*,video/*,.gif,.mp4,.webm,.mov"
-                    onChange={handleThumbnailUpload}
-                    className="hidden"
-                  />
-                  {!formThumbnail || formThumbnail.includes("placeholder") ? (
-                    <div className="relative w-full aspect-[16/10] rounded-[6px] bg-white/[0.02] hover:bg-white/[0.06] transition-all flex items-center justify-center overflow-hidden">
-                      <DashedBorder rx={6} />
-                      <div className="w-10 h-10 rounded-full bg-white/10 group-hover:bg-[#E5FE8D] group-hover:text-black flex items-center justify-center transition-colors shadow-sm text-white/70">
-                        <Plus size={20} />
-                      </div>
-                    </div>
-                  ) : isVideoUrl(formThumbnail) ? (
-                    <div className="relative inline-block w-full overflow-hidden rounded-[6px] bg-white/[0.02]">
-                      <video
-                        src={formThumbnail}
-                        autoPlay
-                        loop
-                        muted
-                        playsInline
-                        className="max-h-[180px] w-auto object-contain rounded-[6px] transition-opacity"
-                      />
-                      <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none rounded-[6px]">
-                        <Edit2 size={24} className="text-white" />
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="relative inline-block w-full overflow-hidden rounded-[6px] bg-white/[0.02]">
-                      <img
-                        src={formThumbnail}
-                        alt="Thumbnail Preview"
-                        className="max-h-[180px] w-auto object-contain rounded-[6px] transition-opacity"
-                      />
-                      <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none rounded-[6px]">
-                        <Edit2 size={24} className="text-white" />
-                      </div>
-                    </div>
-                  )}
-                </label>
-              </div>
 
               {/* Basic Details */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -2050,29 +1980,6 @@ export default function AdminDashboardPage() {
                     </div>
                   )}
 
-                  {/* Project Thumbnail Preview (matching live project detail page) */}
-                  {formThumbnail && !formThumbnail.includes("placeholder") && (
-                    <div className="w-full mb-16 md:mb-24">
-                      <div className="w-full rounded-[12px] overflow-hidden bg-[#121212] border border-white/12 shadow-2xl relative">
-                        {isVideoUrl(formThumbnail) ? (
-                          <video
-                            src={formThumbnail}
-                            autoPlay
-                            loop
-                            muted
-                            playsInline
-                            className="w-full h-auto block"
-                          />
-                        ) : (
-                          <img
-                            src={formThumbnail}
-                            alt={formTitle || "Project thumbnail"}
-                            className="w-full h-auto block"
-                          />
-                        )}
-                      </div>
-                    </div>
-                  )}
 
                   {/* Section Layout Templates (Full-width, Description, Two-column) */}
                   <div className="space-y-16 md:space-y-24">
@@ -2386,10 +2293,7 @@ export default function AdminDashboardPage() {
               <div className="col-span-2 md:col-span-1 flex items-center gap-2">
                 <span>ORDER</span>
               </div>
-              <div className="col-span-3 md:col-span-2">
-                <span>THUMBNAIL</span>
-              </div>
-              <div className="col-span-4 md:col-span-7">
+              <div className="col-span-7 md:col-span-9">
                 <span>DETAILS</span>
               </div>
               <div className="col-span-3 md:col-span-2 text-right">
@@ -2425,30 +2329,8 @@ export default function AdminDashboardPage() {
                     </span>
                   </div>
 
-                  {/* Thumbnail Column */}
-                  <div className="col-span-3 md:col-span-2 flex items-center">
-                    <div className="w-16 h-10 rounded-[4px] overflow-hidden bg-white/5 relative shrink-0 border border-white/10 flex items-center justify-center">
-                      {isVideoUrl(proj.thumbnail) ? (
-                        <video
-                          src={proj.thumbnail}
-                          autoPlay
-                          loop
-                          muted
-                          playsInline
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <img
-                          src={proj.thumbnail || "/assets/misc/placeholder.jpg"}
-                          alt={proj.title}
-                          className="w-full h-full object-cover"
-                        />
-                      )}
-                    </div>
-                  </div>
-
                   {/* Details Column: Just show project name */}
-                  <div className="col-span-4 md:col-span-7 truncate">
+                  <div className="col-span-7 md:col-span-9 truncate">
                     <h3 className="text-h2 font-medium text-white group-hover:text-[#E5FE8D] transition-colors truncate">
                       {proj.title}
                     </h3>
@@ -2510,16 +2392,8 @@ export default function AdminDashboardPage() {
                     </span>
                   </div>
 
-                  {/* Thumbnail Column */}
-                  <div className="col-span-3 md:col-span-2 flex items-center">
-                    <div className="relative w-16 h-10 rounded-[4px] bg-white/[0.02] flex items-center justify-center shrink-0 overflow-hidden">
-                      <DashedBorder rx={4} />
-                      <span className="text-[9px] font-mono text-white/20">EMPTY</span>
-                    </div>
-                  </div>
-
                   {/* Details Column: Helper Text */}
-                  <div className="col-span-4 md:col-span-7 truncate">
+                  <div className="col-span-7 md:col-span-9 truncate">
                     <span className="text-body-small font-mono text-white/40 italic truncate block">
                       Empty Project Slot — Click (+) button to populate with dummy starter content & placeholder media
                     </span>

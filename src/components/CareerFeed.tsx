@@ -44,7 +44,7 @@ export default function CareerFeed({ initialCareer, initialEducation }: CareerFe
         {career.map((item, idx) => (
           <div
             key={item.id || idx}
-            className="flex items-start sm:items-center justify-between text-mono-small py-3 border-b border-white/12 last:border-0 gap-4"
+            className="flex items-start sm:items-center justify-between text-mono-small uppercase py-3 border-b border-white/12 last:border-0 gap-4"
           >
             <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-6 text-left flex-1 min-w-0">
               <div className="flex items-center gap-2 shrink-0">
@@ -72,7 +72,7 @@ export default function CareerFeed({ initialCareer, initialEducation }: CareerFe
         {education.map((item, idx) => (
           <div
             key={item.id || idx}
-            className="flex items-start sm:items-center justify-between text-mono-small py-3 border-b border-white/12 last:border-0 gap-4"
+            className="flex items-start sm:items-center justify-between text-mono-small uppercase py-3 border-b border-white/12 last:border-0 gap-4"
           >
             <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-6 text-left flex-1 min-w-0">
               <div className="flex items-center gap-2 shrink-0">

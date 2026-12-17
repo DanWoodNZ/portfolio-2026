@@ -68,8 +68,8 @@ const getBaseUrl = (): URL => {
 
 export function generateMetadata(): Metadata {
   const baseUrl = getBaseUrl();
-  const title = "Dan Wood: Lead Product Designer";
-  const description = "Lead Product Designer based in NYC. Portfolio & case studies.";
+  const title = "Dan Wood: Staff Product Designer";
+  const description = "Staff Product Designer at Shopify based in NYC. Portfolio & case studies.";
   const previewImageUrl = new URL("/preview-image.png", baseUrl).toString();
 
   return {

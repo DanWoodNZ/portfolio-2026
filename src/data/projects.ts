@@ -53,10 +53,10 @@ export const INITIAL_HISTORY_PHOTOS: HistoryPhotoItem[] = [
 ];
 
 export const CAREER_HISTORY: CareerItem[] = [
-  { id: "career-1", company: "CURRENT", role: "LEAD PRODUCT DESIGNER", year: "2022 - 2026", isCurrent: true, order_index: 1 },
-  { id: "career-2", company: "QUIMBEE", role: "SENIOR PRODUCT DESIGNER", year: "2020 - 2022", order_index: 2 },
-  { id: "career-3", company: "NIGHTOWLS", role: "PRODUCT DESIGNER", year: "2019 - 2020", order_index: 3 },
-  { id: "career-4", company: "LIGHTHOUSE", role: "CREATIVE DIRECTOR", year: "2018 - 2019", order_index: 4 },
+  { id: "career-1", company: "SHOPIFY", role: "STAFF PRODUCT DESIGNER", year: "2026 - NOW", isCurrent: true, order_index: 1 },
+  { id: "career-2", company: "CURRENT", role: "LEAD PRODUCT DESIGNER", year: "2022 - 2026", order_index: 2 },
+  { id: "career-3", company: "QUIMBEE", role: "SENIOR PRODUCT DESIGNER", year: "2020 - 2022", order_index: 3 },
+  { id: "career-4", company: "NIGHTOWLS", role: "PRODUCT DESIGNER", year: "2019 - 2020", order_index: 4 },
   { id: "career-5", company: "NINETYONE", role: "FOUNDER", year: "2014 - 2019", order_index: 5 },
   { id: "career-6", company: "90 SECONDS", role: "VIDEOGRAPHER", year: "2011 - 2014", order_index: 6 },
 ];

@@ -145,3 +145,138 @@ select {
 button:disabled {
   cursor: default;
 }
+
+/* Modern native modal dialog backdrop & scroll containment */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog.portfolio-modal-dialog::backdrop {
+  background-color: rgba(0, 0, 0, 0.84);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+dialog.email-modal-dialog::backdrop {
+  background-color: transparent;
+}
+
+/* Hide scrollbars cleanly for horizontal snap carousels */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Subtle floating keyframes for lightbox cards */
+@keyframes lightbox-float-0 {
+  0%, 100% { transform: translateY(0px) rotate(-2.2deg); }
+  50% { transform: translateY(-7px) rotate(-1.4deg); }
+}
+@keyframes lightbox-float-1 {
+  0%, 100% { transform: translateY(0px) rotate(2deg); }
+  50% { transform: translateY(-8px) rotate(2.7deg); }
+}
+@keyframes lightbox-float-2 {
+  0%, 100% { transform: translateY(0px) rotate(-1.8deg); }
+  50% { transform: translateY(-6px) rotate(-2.5deg); }
+}
+@keyframes lightbox-float-3 {
+  0%, 100% { transform: translateY(0px) rotate(2.3deg); }
+  50% { transform: translateY(-7px) rotate(1.5deg); }
+}
+
+.animate-lightbox-float-0 { animation: lightbox-float-0 5.4s ease-in-out infinite; }
+.animate-lightbox-float-1 { animation: lightbox-float-1 5.9s ease-in-out infinite; }
+.animate-lightbox-float-2 { animation: lightbox-float-2 5.2s ease-in-out infinite; }
+.animate-lightbox-float-3 { animation: lightbox-float-3 6.1s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-lightbox-float-0 { animation: none; transform: rotate(-2deg); }
+  .animate-lightbox-float-1 { animation: none; transform: rotate(2deg); }
+  .animate-lightbox-float-2 { animation: none; transform: rotate(-1.8deg); }
+  .animate-lightbox-float-3 { animation: none; transform: rotate(2deg); }
+}
+
+/* Shopify.design-inspired masonry grid scroll entrance & spring hover */
+:root {
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring-bouncy: linear(
+    0, 0.008, 0.032 2%, 0.13 4.4%, 0.26 6.6%, 0.681 13%, 0.891 17.1%,
+    0.968, 1.028, 1.073, 1.103 25.2%, 1.114, 1.119, 1.12, 1.115 31.4%,
+    1.098 34.4%, 1.042 41.6%, 1.017 45.4%, 0.998 49.5%, 0.988 53.9%,
+    0.986 60.4%, 1.001 80.9% 100%
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes visual-feed-slide-in {
+    0% {
+      opacity: 0;
+      transform: translate3d(var(--card-x, 0px), var(--card-y, 320px), 0) scale(1.45);
+    }
+    5% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+
+  @keyframes visual-feed-slide-in-mobile {
+    0% {
+      opacity: 0;
+      transform: translate3d(var(--card-x, 0px), var(--card-y, 120px), 0) scale(1.15);
+    }
+    5% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+
+  .visual-feed-card {
+    opacity: 0;
+    transform: translate3d(var(--card-x, 0px), var(--card-y, 320px), 0) scale(1.45);
+  }
+
+  .visual-feed-card.card-in {
+    animation: visual-feed-slide-in var(--card-dur, 1.8s) var(--ease-out-expo) var(--card-delay, 0s) both;
+    will-change: transform, opacity;
+  }
+
+  .visual-feed-card.card-static {
+    opacity: 1;
+    transform: none;
+    will-change: auto;
+    transition: transform 0.65s var(--ease-spring-bouncy);
+  }
+
+  .visual-feed-card.card-static:hover {
+    transform: scale(1.015);
+  }
+
+  .visual-feed-card.card-static:active {
+    transform: scale(0.975);
+  }
+
+  @media (max-width: 768px) {
+    .visual-feed-card {
+      transform: translate3d(var(--card-x, 0px), var(--card-y, 120px), 0) scale(1.15);
+    }
+
+    .visual-feed-card.card-in {
+      animation-name: visual-feed-slide-in-mobile;
+    }
+  }
+}

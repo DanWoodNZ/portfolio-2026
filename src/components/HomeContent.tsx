@@ -12,16 +12,18 @@ import ProjectGrid from "@/components/ProjectGrid";
 import CareerFeed from "@/components/CareerFeed";
 import HistoryCard from "@/components/HistoryCard";
 import ScrollFadeIn from "@/components/ScrollFadeIn";
-import { CMSProject } from "@/lib/cms";
+import ShopifyIcon from "@/components/ShopifyIcon";
+import { CMSProject, VisualFeedItem } from "@/lib/cms";
 import { CareerItem } from "@/data/projects";
 
 interface HomeContentProps {
   projects: CMSProject[];
   career: CareerItem[];
   education: CareerItem[];
+  visualFeed?: VisualFeedItem[];
 }
 
-export default function HomeContent({ projects, career, education }: HomeContentProps) {
+export default function HomeContent({ projects, career, education, visualFeed }: HomeContentProps) {
   const { viewMode } = useViewMode();
 
   return (
@@ -59,22 +61,21 @@ export default function HomeContent({ projects, career, education }: HomeContent
                 <DvdGlobe />
 
                 {/* Bio Text */}
-                <div className="space-y-2 relative z-10 mt-auto pt-16">
-                  <p className="text-[15px] md:text-[16px] text-white/50 leading-[24px] font-sans drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">
-                    Today, I lead design on the growth team at{" "}
+                <div className="space-y-2 relative z-10 mt-auto pt-12">
+                  <p className="text-[13px] xl:text-[14px] text-white/50 leading-[20px] xl:leading-[22px] font-sans drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">
+                    Today, I work on the growth design team at{" "}
                     <a
-                      href="https://current.com"
+                      href="https://shopify.design/"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-white underline decoration-white/30 underline-offset-4 hover:text-[#E5FE8D] transition-colors"
+                      className="text-white hover:text-[#E5FE8D] transition-colors"
                     >
-                      Current
+                      <ShopifyIcon className="inline-block w-[13px] h-[14px] xl:w-[14px] xl:h-[15px] align-[-0.15em] mr-1" />
+                      Shopify
                     </a>
-                    , where I focus on moving metrics like onboarding and direct
-                    deposit intake for millions of working americans. Lately,
-                    I&apos;ve also been busy with an internal re-brand, vibe coding
-                    internal apps, and speeding up our design system to play nice
-                    with AI tooling.
+                    , where I focus on monetization and core signup and checkout
+                    flows, making it easier for millions of merchants around the
+                    world get their businesses up and running.
                   </p>
                 </div>
               </motion.div>
@@ -100,7 +101,10 @@ export default function HomeContent({ projects, career, education }: HomeContent
       <Marquee />
 
       {/* Visual Feed Dynamic Masonry Grid */}
-      <MasonryFeed className={viewMode === "carousel" ? "w-full px-[80px]" : "w-full px-2"} />
+      <MasonryFeed
+        initialItems={visualFeed}
+        className={viewMode === "carousel" ? "w-full px-[80px]" : "w-full px-2"}
+      />
 
       <Footer />
     </>

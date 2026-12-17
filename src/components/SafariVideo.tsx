@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useRef, useEffect, useCallback } from "react";
+import React, { useRef, useEffect } from "react";
 
 interface SafariVideoProps extends React.VideoHTMLAttributes<HTMLVideoElement> {
   src?: string;
   className?: string;
+  rootMargin?: string;
 }
 
 export default function SafariVideo({
@@ -15,6 +16,7 @@ export default function SafariVideo({
   muted = true,
   playsInline = true,
   preload = "auto",
+  rootMargin = "0px",
   ...props
 }: SafariVideoProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -28,7 +30,12 @@ export default function SafariVideo({
     el.setAttribute("playsinline", "true");
     el.setAttribute("webkit-playsinline", "true");
 
-    let observer: IntersectionObserver;
+    // Eagerly prime buffering in the background when preload="auto"
+    if (preload === "auto" && el.readyState === 0 && src) {
+      el.load();
+    }
+
+    let observer: IntersectionObserver | undefined;
 
     if (autoPlay) {
       observer = new IntersectionObserver(
@@ -46,9 +53,9 @@ export default function SafariVideo({
             }
           });
         },
-        { threshold: 0.1 }
+        { threshold: 0.01, rootMargin }
       );
-      
+
       observer.observe(el);
     }
 
@@ -57,7 +64,7 @@ export default function SafariVideo({
         observer.disconnect();
       }
     };
-  }, [src, autoPlay]);
+  }, [src, autoPlay, preload, rootMargin]);
 
   return (
     <video

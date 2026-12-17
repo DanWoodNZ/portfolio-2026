@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AtSign, Globe } from "lucide-react";
 import { useViewMode } from "@/context/ViewModeContext";
+import ShopifyIcon from "@/components/ShopifyIcon";
+import EmailModal from "@/components/EmailModal";
 
 const CarouselIcon = ({ className }: { className?: string }) => (
   <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg" className={className}>
@@ -32,6 +34,7 @@ export default function Header() {
   const pathname = usePathname();
   const { viewMode, setViewMode } = useViewMode();
   const [timeStr, setTimeStr] = useState<string>("10:31:00 AM NYC");
+  const [isEmailOpen, setIsEmailOpen] = useState(false);
 
   useEffect(() => {
     const updateTime = () => {
@@ -67,9 +70,12 @@ export default function Header() {
         </Link>
         <div className="hidden md:flex items-center gap-2">
           <span className="text-[#E5FE8D]">•</span>
-          <span className="text-white">LEAD PRODUCT DESIGNER</span>
+          <span className="text-white">STAFF PRODUCT DESIGNER</span>
           <AtSign size={12} strokeWidth={2} className="text-[#E5FE8D] shrink-0" />
-          <span className="text-white">CURRENT</span>
+          <span className="inline-flex items-center gap-1.5 text-white">
+            <ShopifyIcon className="w-[14px] h-[15px] shrink-0 -mt-[1px]" />
+            <span>SHOPIFY</span>
+          </span>
         </div>
       </div>
 
@@ -110,24 +116,11 @@ export default function Header() {
 
         <div className="flex items-center gap-1 sm:gap-2">
           <a
-            href="https://dribbble.com/danrobertwood"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Dribbble"
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-[8px] bg-transparent backdrop-blur-md border border-white/12 flex items-center justify-center hover:bg-[#1D1D1D] hover:border-[#1D1D1D] hover:scale-105 transition-all"
-          >
-            <img
-              src="/assets/icons/icon-dribble-dark.svg"
-              alt="Dribbble"
-              className="w-3 h-3"
-            />
-          </a>
-          <a
             href="https://www.instagram.com/danrobertwood"
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Instagram"
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-[8px] bg-transparent backdrop-blur-md border border-white/12 flex items-center justify-center hover:bg-[#1D1D1D] hover:border-[#1D1D1D] hover:scale-105 transition-all"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-transparent backdrop-blur-md border border-white/12 flex items-center justify-center hover:bg-[#1D1D1D] hover:border-[#1D1D1D] hover:scale-105 transition-all"
           >
             <img
               src="/assets/icons/icon-instagram-dark.svg"
@@ -140,7 +133,7 @@ export default function Header() {
             target="_blank"
             rel="noopener noreferrer"
             aria-label="LinkedIn"
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-[8px] bg-transparent backdrop-blur-md border border-white/12 flex items-center justify-center hover:bg-[#1D1D1D] hover:border-[#1D1D1D] hover:scale-105 transition-all"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-transparent backdrop-blur-md border border-white/12 flex items-center justify-center hover:bg-[#1D1D1D] hover:border-[#1D1D1D] hover:scale-105 transition-all"
           >
             <img
               src="/assets/icons/icon-linkedin-dark.svg"
@@ -148,32 +141,22 @@ export default function Header() {
               className="w-3 h-3"
             />
           </a>
-          <a
-            href="https://open.spotify.com/user/1241863181?si=36e3331fcb214a63&nd=1&dlsi=49dfbfdb6593400d"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Spotify"
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-[8px] bg-transparent backdrop-blur-md border border-white/12 flex items-center justify-center hover:bg-[#1D1D1D] hover:border-[#1D1D1D] hover:scale-105 transition-all"
-          >
-            <img
-              src="/assets/icons/icon-spotify.svg"
-              alt="Spotify"
-              className="w-3 h-3"
-            />
-          </a>
-          <a
-            href="mailto:danrobertwood@gmail.com"
+          <button
+            type="button"
+            onClick={() => setIsEmailOpen(true)}
             aria-label="Email"
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-[8px] bg-transparent backdrop-blur-md border border-white/12 flex items-center justify-center hover:bg-[#1D1D1D] hover:border-[#1D1D1D] hover:scale-105 transition-all"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-transparent backdrop-blur-md border border-white/12 flex items-center justify-center hover:bg-[#1D1D1D] hover:border-[#1D1D1D] hover:scale-105 transition-all cursor-pointer"
           >
             <img
               src="/assets/icons/icon-mail-dark.svg"
               alt="Email"
               className="w-3 h-3"
             />
-          </a>
+          </button>
         </div>
       </div>
+
+      <EmailModal isOpen={isEmailOpen} onClose={() => setIsEmailOpen(false)} />
     </header>
   );
 }

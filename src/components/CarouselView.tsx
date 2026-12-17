@@ -10,6 +10,8 @@ import { CareerItem, INITIAL_HISTORY_PHOTOS } from "@/data/projects";
 import ProjectUnlockModal from "@/components/ProjectUnlockModal";
 import ScrollFadeIn from "@/components/ScrollFadeIn";
 import SafariVideo from "@/components/SafariVideo";
+import ShopifyIcon from "@/components/ShopifyIcon";
+import PhotoCarouselLightbox from "@/components/PhotoCarouselLightbox";
 
 interface CarouselViewProps {
   projects: CMSProject[];
@@ -25,6 +27,7 @@ export default function CarouselView({ projects, career, education }: CarouselVi
   const [projectsList, setProjectsList] = useState<CMSProject[]>(() => sortProjs(projects));
   const [unlockModalProject, setUnlockModalProject] = useState<CMSProject | null>(null);
   const [photos, setPhotos] = useState<HistoryPhotoItem[]>(INITIAL_HISTORY_PHOTOS);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [hoveredTitle, setHoveredTitle] = useState<{ title: string; is_locked?: boolean } | null>(null);
   const mouseX = useMotionValue(0);
@@ -318,42 +321,60 @@ export default function CarouselView({ projects, career, education }: CarouselVi
             <span className="text-[#E5FE8D] font-mono text-[13px] uppercase tracking-widest block mb-4">
               WORK
             </span>
-            <p className="text-[15px] md:text-[16px] leading-[24px] text-white font-sans mb-6">
-              Today, I lead design on the growth team at{" "}
+            <p className="text-[15px] md:text-[16px] leading-[24px] text-white font-sans">
+              Today, I work on the growth design team at{" "}
               <a
-                href="https://current.com"
+                href="https://shopify.design/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline decoration-white/30 underline-offset-4 hover:text-[#E5FE8D] transition-colors"
+                className="text-white hover:text-[#E5FE8D] transition-colors"
               >
-                Current
+                <ShopifyIcon className="inline-block w-[15px] h-[16px] align-[-0.16em] mr-1.5" />
+                Shopify
               </a>
-              , where I focus on making things like onboarding and direct deposits intuitive for millions of working americans.
-            </p>
-            <p className="text-[15px] md:text-[16px] leading-[24px] text-white font-sans">
-              Lately, I&apos;ve also been busy with an internal rebrand, vibe coding internal apps, and sprucing up our design system to play nicely with AI tooling.
+              , where I focus on monetization and core signup and checkout flows, making it easier for millions of merchants around the world get their businesses up and running.
             </p>
           </div>
 
           <div className="relative flex items-center justify-center lg:justify-end min-h-[320px] sm:min-h-[380px] pt-4 group">
-            <div className="w-[280px] sm:w-[340px] aspect-[4/3] rounded-[16px] overflow-hidden bg-black border-4 border-white shadow-2xl transform rotate-[-6deg] absolute left-4 sm:left-12 top-0 z-10 transition-all duration-300 ease-out group-hover:translate-x-12 group-hover:rotate-[4deg]">
+            <button
+              type="button"
+              onClick={() => setLightboxIndex(0)}
+              aria-label={`View photo: ${p0.alt || "Work photo 1"}`}
+              className="w-[280px] sm:w-[340px] aspect-[4/3] rounded-[16px] overflow-hidden bg-black border-4 border-white shadow-2xl transform rotate-[-6deg] absolute left-4 sm:left-12 top-0 z-10 transition-all duration-300 ease-out group-hover:-translate-x-12 group-hover:rotate-[-10deg] cursor-pointer p-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E5FE8D]"
+            >
               <img src={p0.src} alt={p0.alt} className="w-full h-full object-cover" />
-            </div>
-            <div className="w-[280px] sm:w-[340px] aspect-[4/3] rounded-[16px] overflow-hidden bg-black border-4 border-white shadow-2xl transform rotate-[5deg] relative z-20 mt-16 ml-24 sm:ml-36 transition-all duration-300 ease-out group-hover:-translate-x-12 group-hover:rotate-[-4deg]">
+            </button>
+            <button
+              type="button"
+              onClick={() => setLightboxIndex(1)}
+              aria-label={`View photo: ${p1.alt || "Work photo 2"}`}
+              className="w-[280px] sm:w-[340px] aspect-[4/3] rounded-[16px] overflow-hidden bg-black border-4 border-white shadow-2xl transform rotate-[5deg] relative z-20 mt-16 ml-24 sm:ml-36 transition-all duration-300 ease-out group-hover:translate-x-12 group-hover:rotate-[9deg] cursor-pointer p-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E5FE8D]"
+            >
               <img src={p1.src} alt={p1.alt} className="w-full h-full object-cover" />
-            </div>
+            </button>
           </div>
         </ScrollFadeIn>
 
         {/* Bottom Row: Photos + Life */}
         <ScrollFadeIn delay={0.15} className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
           <div className="relative flex items-center justify-center lg:justify-start min-h-[320px] sm:min-h-[380px] order-2 lg:order-1 pt-4 group">
-            <div className="w-[280px] sm:w-[340px] aspect-[4/3] rounded-[16px] overflow-hidden bg-black border-4 border-white shadow-2xl transform rotate-[6deg] absolute left-4 sm:left-8 top-0 z-10 transition-all duration-300 ease-out group-hover:-translate-x-12 group-hover:rotate-[-4deg]">
+            <button
+              type="button"
+              onClick={() => setLightboxIndex(2)}
+              aria-label={`View photo: ${p2.alt || "Life photo 1"}`}
+              className="w-[280px] sm:w-[340px] aspect-[4/3] rounded-[16px] overflow-hidden bg-black border-4 border-white shadow-2xl transform rotate-[6deg] absolute left-4 sm:left-8 top-0 z-10 transition-all duration-300 ease-out group-hover:-translate-x-12 group-hover:rotate-[-4deg] cursor-pointer p-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E5FE8D]"
+            >
               <img src={p2.src} alt={p2.alt} className="w-full h-full object-cover" />
-            </div>
-            <div className="w-[280px] sm:w-[340px] aspect-[4/3] rounded-[16px] overflow-hidden bg-black border-4 border-white shadow-2xl transform rotate-[-5deg] relative z-20 mt-16 ml-24 sm:ml-36 transition-all duration-300 ease-out group-hover:translate-x-12 group-hover:rotate-[4deg]">
+            </button>
+            <button
+              type="button"
+              onClick={() => setLightboxIndex(3)}
+              aria-label={`View photo: ${p3.alt || "Life photo 2"}`}
+              className="w-[280px] sm:w-[340px] aspect-[4/3] rounded-[16px] overflow-hidden bg-black border-4 border-white shadow-2xl transform rotate-[-5deg] relative z-20 mt-16 ml-24 sm:ml-36 transition-all duration-300 ease-out group-hover:translate-x-12 group-hover:rotate-[4deg] cursor-pointer p-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E5FE8D]"
+            >
               <img src={p3.src} alt={p3.alt} className="w-full h-full object-cover" />
-            </div>
+            </button>
           </div>
 
           <div className="max-w-[560px] order-1 lg:order-2">
@@ -382,7 +403,7 @@ export default function CarouselView({ projects, career, education }: CarouselVi
               {career.map((item, idx) => (
                 <div
                   key={item.id || idx}
-                  className="flex items-center justify-between gap-4 font-mono text-[13px] sm:text-[14px] pb-4 border-b border-white/10 last:border-0 last:pb-0"
+                  className="flex items-center justify-between gap-4 font-mono uppercase text-[13px] sm:text-[14px] pb-4 border-b border-white/10 last:border-0 last:pb-0"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <AtSign size={14} strokeWidth={2} className="text-[#E5FE8D] shrink-0" />
@@ -390,7 +411,7 @@ export default function CarouselView({ projects, career, education }: CarouselVi
                   </div>
                   <div className="flex items-center justify-end gap-6 shrink-0 text-right">
                     <span className="text-white/60 text-[12px] sm:text-[13px]">{item.role}</span>
-                    <span className="text-white font-medium min-w-[90px]">{item.year}</span>
+                    <span className="text-white font-medium min-w-[96px] tabular-nums">{item.year}</span>
                   </div>
                 </div>
               ))}
@@ -406,7 +427,7 @@ export default function CarouselView({ projects, career, education }: CarouselVi
               {education.map((item, idx) => (
                 <div
                   key={item.id || idx}
-                  className="flex items-center justify-between gap-4 font-mono text-[13px] sm:text-[14px] pb-4 border-b border-white/10 last:border-0 last:pb-0"
+                  className="flex items-center justify-between gap-4 font-mono uppercase text-[13px] sm:text-[14px] pb-4 border-b border-white/10 last:border-0 last:pb-0"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <GraduationCap size={14} strokeWidth={2} className="text-[#E5FE8D] shrink-0" />
@@ -422,6 +443,12 @@ export default function CarouselView({ projects, career, education }: CarouselVi
           </ScrollFadeIn>
         </div>
       </div>
+
+      <PhotoCarouselLightbox
+        photos={[p0, p1, p2, p3]}
+        selectedIndex={lightboxIndex}
+        onClose={() => setLightboxIndex(null)}
+      />
 
       <ProjectUnlockModal
         project={unlockModalProject}

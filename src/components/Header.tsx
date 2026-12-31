@@ -54,7 +54,7 @@ export default function Header() {
     return () => clearInterval(interval);
   }, []);
 
-  if (pathname?.startsWith("/admin")) return null;
+  if (pathname?.startsWith("/admin") || pathname?.startsWith("/os")) return null;
 
   return (
     <header className="sticky top-0 z-50 w-full px-4 sm:px-4 md:px-6 pt-4 flex flex-wrap items-center justify-between gap-4 text-mono-small tracking-[-0.04em] uppercase text-white/80">

@@ -83,6 +83,10 @@ export const KNOWN_CARD_APRS: Record<string, number> = {
   "robinhood gold": 24.99,
 };
 
+function round2(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
 export function getStandardCardApr(cardName?: string | null): number {
   if (!cardName) return DEFAULT_CREDIT_CARD_APR;
   const lower = cardName.toLowerCase().trim();
@@ -97,7 +101,7 @@ export function getDebtApr(debt: {
   interest_rate?: number | null;
   type?: string;
 }): number {
-  if (debt.type && debt.type !== "Credit cards") return 0;
+  if (debt.type === "Installments") return 0;
   if (
     debt.interest_rate !== undefined &&
     debt.interest_rate !== null &&
@@ -107,12 +111,16 @@ export function getDebtApr(debt: {
       ? Number((debt.interest_rate * 100).toFixed(2))
       : Number(debt.interest_rate);
   }
-  return getStandardCardApr(debt.name);
+  // Only default to standard card APR for Credit cards; Loans default to 0% unless explicitly set
+  if (!debt.type || debt.type === "Credit cards") {
+    return getStandardCardApr(debt.name);
+  }
+  return 0;
 }
 
 export function calculateMonthlyInterest(balance: number, apr: number): number {
   if (balance <= 0 || apr <= 0) return 0;
-  return Number(((balance * (apr / 100)) / 12).toFixed(2));
+  return round2((balance * (apr / 100)) / 12);
 }
 
 export function calculateInstallmentMonthlyPayment(debt: {
@@ -129,7 +137,7 @@ export function calculateInstallmentMonthlyPayment(debt: {
     0;
   const totalInstallments = Number(debt.total_installments) || 0;
   if (totalInstallments > 0 && total > 0) {
-    return Number((total / totalInstallments).toFixed(2));
+    return round2(total / totalInstallments);
   }
   return Number(debt.minimum_payment) || 0;
 }
@@ -148,185 +156,438 @@ export function isInstallmentCompleted(debt: {
   return false;
 }
 
-function projectTransactionsForFuture(
-  transactions: WoodFiRawTransaction[],
-  debts: WoodFiRawDebt[],
-  projectedMonths: number
-): WoodFiRawTransaction[] {
-  if (projectedMonths <= 0) return transactions;
+interface MonthlyDebtStep {
+  /** Ending balance after this month's interest + payment */
+  balance: number;
+  /** Monthly interest accrued on start-of-month balance */
+  interest: number;
+  /** Principal paid down during this month */
+  principal: number;
+  /** Total actual cash payment made during this month (interest + principal) */
+  totalPayment: number;
+  /** True once balance reaches $0 */
+  isPaidOff: boolean;
+  installmentsPaid: number;
+}
 
-  const projectedDebtMap = new Map<
-    string,
-    { isPaidOff: boolean; projectedBalance: number; projectedInterest: number; debtName: string }
-  >();
+interface SimulatedDebt {
+  raw: WoodFiRawDebt;
+  baseBalance: number;
+  totalAmount: number;
+  startingBalance: number;
+  totalInstallments: number;
+  baseInstallmentsPaid: number;
+  minimumPayment: number;
+  apr: number;
+  baseMonthsRemaining: number;
+  neverPaysOff: boolean;
+  /** Index 0 = current month (now), Index m = after m months of compound amortization */
+  steps: MonthlyDebtStep[];
+}
 
-  for (const d of debts) {
-    const baseBalance = Number(d.balance) || 0;
-    let isPaidOff = false;
-    let projectedBalance = baseBalance;
-    let projectedInterest = 0;
+/**
+ * Single source-of-truth month-by-month compound amortization simulator.
+ * - Credit cards & APR loans accrue monthly interest = balance * (APR/100) / 12.
+ * - Each monthly payment covers accrued interest first, with the remainder reducing principal.
+ * - Final payoff month automatically caps totalPayment to remaining balance + interest.
+ * - Installments follow exact remaining count (0% APR).
+ */
+function simulateDebtSchedule(d: WoodFiRawDebt, horizonMonths: number): SimulatedDebt {
+  const baseBalance = Math.max(0, Number(d.balance || 0));
+  const totalAmount = Math.max(0, Number(d.total_amount || d.starting_balance || baseBalance));
+  const startingBalance = Math.max(totalAmount, baseBalance);
+  const totalInstallments = Math.max(0, Math.round(Number(d.total_installments || 0)));
+  const baseInstallmentsPaid = Math.max(0, Math.round(Number(d.installments_paid || 0)));
+  const apr = getDebtApr(d);
+  const monthlyRate = apr > 0 ? apr / 100 / 12 : 0;
 
-    if (d.type === "Installments") {
-      const totalAmount = Number(d.total_amount) || Number(d.starting_balance) || baseBalance;
-      const totalInstallments = Number(d.total_installments) || 0;
-      const installmentsPaid = Number(d.installments_paid) || 0;
-      const monthlyPayment =
+  let minimumPayment = Math.max(0, Number(d.minimum_payment || 0));
+  if (d.type === "Installments") {
+    minimumPayment = calculateInstallmentMonthlyPayment(d);
+  }
+
+  // Month 0 snapshot (current state before future months advance)
+  const month0Interest = apr > 0 && baseBalance > 0 ? round2(baseBalance * monthlyRate) : 0;
+  const month0TotalDue = round2(baseBalance + month0Interest);
+  const month0Payment =
+    baseBalance > 0 && minimumPayment > 0 ? Math.min(minimumPayment, month0TotalDue) : 0;
+  const month0Principal =
+    month0Payment > 0 ? Math.max(0, round2(month0Payment - month0Interest)) : 0;
+
+  const steps: MonthlyDebtStep[] = [
+    {
+      balance: baseBalance,
+      interest: month0Interest,
+      principal: month0Principal,
+      totalPayment: month0Payment,
+      isPaidOff:
+        baseBalance <= 0.005 ||
+        (d.type === "Installments" && totalInstallments > 0 && baseInstallmentsPaid >= totalInstallments),
+      installmentsPaid: baseInstallmentsPaid,
+    },
+  ];
+
+  // Exact payoff count calculation (simulates up to 600 months = 50 years)
+  let baseMonthsRemaining = 0;
+  let neverPaysOff = false;
+
+  if (d.type === "Installments") {
+    if (totalInstallments > 0) {
+      baseMonthsRemaining = Math.max(0, totalInstallments - baseInstallmentsPaid);
+    } else if (minimumPayment > 0 && baseBalance > 0) {
+      baseMonthsRemaining = Math.ceil(baseBalance / minimumPayment);
+    }
+
+    let prevBal = baseBalance;
+    for (let m = 1; m <= horizonMonths; m++) {
+      const nextPaid =
         totalInstallments > 0
-          ? totalAmount / totalInstallments
-          : Number(d.minimum_payment) || 0;
-      const projectedPaid = installmentsPaid + projectedMonths;
-      projectedBalance = Math.max(0, totalAmount - projectedPaid * monthlyPayment);
-      if (
-        (totalInstallments > 0 && projectedPaid >= totalInstallments) ||
-        (projectedBalance <= 0 && projectedPaid > 0)
-      ) {
-        isPaidOff = true;
+          ? Math.min(totalInstallments, baseInstallmentsPaid + m)
+          : baseInstallmentsPaid + m;
+      const alreadyPaid = prevBal <= 0.005 || (totalInstallments > 0 && baseInstallmentsPaid + m - 1 >= totalInstallments);
+      if (alreadyPaid) {
+        steps.push({
+          balance: 0,
+          interest: 0,
+          principal: 0,
+          totalPayment: 0,
+          isPaidOff: true,
+          installmentsPaid: nextPaid,
+        });
+        prevBal = 0;
+      } else {
+        const nextBal =
+          totalInstallments > 0
+            ? Math.max(0, round2(totalAmount - nextPaid * minimumPayment))
+            : Math.max(0, round2(prevBal - minimumPayment));
+        const actualPay = round2(Math.max(0, prevBal - nextBal));
+        const paidNow = nextBal <= 0.005 || (totalInstallments > 0 && nextPaid >= totalInstallments);
+        steps.push({
+          balance: paidNow ? 0 : nextBal,
+          interest: 0,
+          principal: actualPay,
+          totalPayment: actualPay,
+          isPaidOff: paidNow,
+          installmentsPaid: nextPaid,
+        });
+        prevBal = paidNow ? 0 : nextBal;
       }
-    } else {
-      const payment = Number(d.minimum_payment) || 0;
-      if (payment > 0 && baseBalance > 0) {
-        projectedBalance = Math.max(0, baseBalance - payment * projectedMonths);
-        if (projectedBalance <= 0) isPaidOff = true;
-      } else if (baseBalance <= 0) {
-        isPaidOff = true;
-      }
-      if (d.type === "Credit cards" && !isPaidOff && projectedBalance > 0) {
-        const apr = getDebtApr(d);
-        projectedInterest = calculateMonthlyInterest(projectedBalance, apr);
+    }
+  } else {
+    // Credit cards, Loans, Miscellaneous: true compound monthly amortization
+    const maxSim = Math.max(horizonMonths, 600);
+    let bal = baseBalance;
+    let paidAtMonth: number | null = bal <= 0.005 ? 0 : null;
+
+    if (bal > 0.005 && minimumPayment > 0 && monthlyRate > 0) {
+      const firstInterest = bal * monthlyRate;
+      if (minimumPayment <= firstInterest + 0.005) {
+        neverPaysOff = true;
       }
     }
 
-    projectedDebtMap.set(d.id, {
-      isPaidOff,
-      projectedBalance,
-      projectedInterest,
-      debtName: d.name,
-    });
+    for (let m = 1; m <= maxSim; m++) {
+      if (bal <= 0.005) {
+        if (m <= horizonMonths) {
+          steps.push({
+            balance: 0,
+            interest: 0,
+            principal: 0,
+            totalPayment: 0,
+            isPaidOff: true,
+            installmentsPaid: 0,
+          });
+        }
+        if (m > horizonMonths && paidAtMonth !== null) break;
+        continue;
+      }
+
+      const interest = monthlyRate > 0 ? round2(bal * monthlyRate) : 0;
+      const totalDue = round2(bal + interest);
+      const actualPayment = minimumPayment > 0 ? Math.min(minimumPayment, totalDue) : 0;
+      const nextBal = Math.max(0, round2(totalDue - actualPayment));
+      const principal = Math.max(0, round2(actualPayment - interest));
+      const paidNow = nextBal <= 0.005;
+
+      if (paidNow && paidAtMonth === null) {
+        paidAtMonth = m;
+      }
+
+      if (m <= horizonMonths) {
+        steps.push({
+          balance: paidNow ? 0 : nextBal,
+          interest,
+          principal,
+          totalPayment: actualPayment,
+          isPaidOff: paidNow,
+          installmentsPaid: 0,
+        });
+      }
+
+      bal = paidNow ? 0 : nextBal;
+      if (m > horizonMonths && (paidAtMonth !== null || neverPaysOff || minimumPayment <= 0)) {
+        break;
+      }
+    }
+
+    if (neverPaysOff || minimumPayment <= 0) {
+      baseMonthsRemaining = 0;
+    } else if (paidAtMonth !== null) {
+      baseMonthsRemaining = paidAtMonth;
+    } else {
+      baseMonthsRemaining = 600;
+    }
+  }
+
+  return {
+    raw: d,
+    baseBalance,
+    totalAmount,
+    startingBalance,
+    totalInstallments,
+    baseInstallmentsPaid,
+    minimumPayment,
+    apr,
+    baseMonthsRemaining,
+    neverPaysOff,
+    steps,
+  };
+}
+
+function projectTransactionsForMonth(
+  transactions: WoodFiRawTransaction[],
+  simDebts: SimulatedDebt[],
+  monthIndex: number
+): WoodFiRawTransaction[] {
+  const byId = new Map<string, SimulatedDebt>();
+  const byName = new Map<string, SimulatedDebt>();
+  for (const s of simDebts) {
+    byId.set(s.raw.id, s);
+    byName.set(String(s.raw.name || "").toLowerCase().trim(), s);
+  }
+
+  // Detect which debts have a separate Interest transaction in the ledger so we NEVER double-count
+  // interest on top of the total monthly payment.
+  const hasSeparateInterestTx = new Set<string>();
+  for (const tx of transactions) {
+    const linkedId = tx.linked_debt_id;
+    if (typeof linkedId === "string" && linkedId.endsWith("_interest")) {
+      hasSeparateInterestTx.add(linkedId.replace(/_interest$/, ""));
+    } else if (typeof tx.description === "string" && tx.description.startsWith("Interest: ")) {
+      const cardName = tx.description.replace(/^Interest:\s*/, "").toLowerCase().trim();
+      const matched = byName.get(cardName);
+      if (matched) hasSeparateInterestTx.add(matched.raw.id);
+    }
   }
 
   const out: WoodFiRawTransaction[] = [];
+
   for (const tx of transactions) {
     const linkedId = tx.linked_debt_id;
 
+    // 1. Linked Interest transaction
     if (typeof linkedId === "string" && linkedId.endsWith("_interest")) {
       const debtId = linkedId.replace(/_interest$/, "");
-      const state = projectedDebtMap.get(debtId);
-      if (!state || state.isPaidOff || state.projectedInterest <= 0) continue;
-      out.push({ ...tx, amount: state.projectedInterest });
+      const sim = byId.get(debtId);
+      if (!sim) continue;
+      const step = sim.steps[Math.min(monthIndex, sim.steps.length - 1)];
+      // Interest paid this month is capped at actual payment if negative-amortizing
+      const effectiveInterest =
+        step.totalPayment > 0 ? Math.min(step.interest, step.totalPayment) : step.interest;
+      if (effectiveInterest <= 0.005 || (monthIndex > 0 && step.totalPayment <= 0)) continue;
+      out.push({ ...tx, amount: round2(effectiveInterest) });
       continue;
     }
 
     if (typeof tx.description === "string" && tx.description.startsWith("Interest: ")) {
-      const cardName = tx.description.replace(/^Interest:\s*/, "").toLowerCase();
-      let handled = false;
-      let drop = false;
-      let updatedAmt = tx.amount;
-      for (const state of projectedDebtMap.values()) {
-        if (state.debtName.toLowerCase() === cardName) {
-          handled = true;
-          if (state.isPaidOff || state.projectedInterest <= 0) {
-            drop = true;
-          } else {
-            updatedAmt = state.projectedInterest;
-          }
-          break;
-        }
-      }
-      if (drop) continue;
-      if (handled) {
-        out.push({ ...tx, amount: updatedAmt });
+      const cardName = tx.description.replace(/^Interest:\s*/, "").toLowerCase().trim();
+      const sim = byName.get(cardName);
+      if (sim) {
+        const step = sim.steps[Math.min(monthIndex, sim.steps.length - 1)];
+        const effectiveInterest =
+          step.totalPayment > 0 ? Math.min(step.interest, step.totalPayment) : step.interest;
+        if (effectiveInterest <= 0.005 || (monthIndex > 0 && step.totalPayment <= 0)) continue;
+        out.push({ ...tx, amount: round2(effectiveInterest) });
         continue;
       }
     }
 
-    if (linkedId) {
-      const state = projectedDebtMap.get(linkedId);
-      if (state) {
-        if (state.isPaidOff) continue;
-        out.push(tx);
-        continue;
-      }
+    // 2. Linked Debt Payment transaction
+    let matchedDebt: SimulatedDebt | undefined;
+    if (linkedId && !linkedId.endsWith("_interest")) {
+      matchedDebt = byId.get(linkedId);
+    } else if (typeof tx.description === "string" && tx.description.startsWith("Debt Payment: ")) {
+      const debtName = tx.description.replace(/^Debt Payment:\s*/, "").toLowerCase().trim();
+      matchedDebt = byName.get(debtName);
     }
 
-    if (typeof tx.description === "string" && tx.description.startsWith("Debt Payment: ")) {
-      const debtName = tx.description.replace(/^Debt Payment:\s*/, "").toLowerCase();
-      let drop = false;
-      for (const state of projectedDebtMap.values()) {
-        if (state.debtName.toLowerCase() === debtName && state.isPaidOff) {
-          drop = true;
-          break;
-        }
-      }
-      if (drop) continue;
+    if (matchedDebt) {
+      const step = matchedDebt.steps[Math.min(monthIndex, matchedDebt.steps.length - 1)];
+      if (step.totalPayment <= 0.005) continue;
+      // If a separate Interest row exists for this card, show principal here so
+      // Debt Payment (principal) + Interest = Exact Total Monthly Payment (no double-counting!)
+      const hasIntRow = hasSeparateInterestTx.has(matchedDebt.raw.id) && step.interest > 0.005;
+      const amt = hasIntRow ? step.principal : step.totalPayment;
+      if (amt <= 0.005) continue;
+      out.push({ ...tx, amount: round2(amt) });
+      continue;
     }
 
     out.push(tx);
   }
+
   return out;
 }
 
+/**
+ * Keeps linked recurring Debt Payment and Interest transactions aligned whenever
+ * a debt is added, updated, or deleted in WoodOS.
+ */
+export function syncLinkedDebtTransactions(store: WoodFiRawStore, debt: WoodFiRawDebt): void {
+  const desc = `Debt Payment: ${debt.name}`;
+  const existingIdx = store.transactions.findIndex((t) => t.linked_debt_id === debt.id);
+
+  let monthlyAmount = Number(debt.minimum_payment) || 0;
+  let isCompleted = false;
+
+  if (debt.type === "Installments") {
+    monthlyAmount = calculateInstallmentMonthlyPayment(debt);
+    if (isInstallmentCompleted(debt)) isCompleted = true;
+  } else if (Number(debt.balance) <= 0) {
+    isCompleted = true;
+  }
+
+  if (isCompleted || monthlyAmount <= 0) {
+    if (existingIdx !== -1) store.transactions.splice(existingIdx, 1);
+  } else if (existingIdx !== -1) {
+    store.transactions[existingIdx] = {
+      ...store.transactions[existingIdx],
+      amount: monthlyAmount,
+      description: desc,
+      logo_url: debt.card_image_url ?? null,
+      type: "Debt",
+      deleted: false,
+    };
+  } else {
+    store.transactions.push({
+      id: `tx-debt-${debt.id}`,
+      description: desc,
+      type: "Debt",
+      date: new Date().toISOString().slice(0, 10),
+      is_recurring: true,
+      payment_method: "Debt Payment",
+      amount: monthlyAmount,
+      covered_by_expense: false,
+      linked_debt_id: debt.id,
+      logo_url: debt.card_image_url ?? null,
+      deleted: false,
+      created_at: new Date().toISOString(),
+    });
+  }
+
+  const interestLinkedId = `${debt.id}_interest`;
+  const existingIntIdx = store.transactions.findIndex(
+    (t) => t.linked_debt_id === interestLinkedId
+  );
+  const apr = getDebtApr(debt);
+  const monthlyInterest =
+    !isCompleted && apr > 0 ? calculateMonthlyInterest(Number(debt.balance) || 0, apr) : 0;
+
+  if (monthlyInterest <= 0) {
+    if (existingIntIdx !== -1) store.transactions.splice(existingIntIdx, 1);
+  } else if (existingIntIdx !== -1) {
+    store.transactions[existingIntIdx] = {
+      ...store.transactions[existingIntIdx],
+      amount: monthlyInterest,
+      description: `Interest: ${debt.name}`,
+      logo_url: debt.card_image_url ?? null,
+      type: "Debt",
+      deleted: false,
+    };
+  } else {
+    store.transactions.push({
+      id: `tx-int-${debt.id}`,
+      description: `Interest: ${debt.name}`,
+      type: "Debt",
+      date: new Date().toISOString().slice(0, 10),
+      is_recurring: true,
+      payment_method: "Interest Charge",
+      amount: monthlyInterest,
+      covered_by_expense: false,
+      linked_debt_id: interestLinkedId,
+      logo_url: debt.card_image_url ?? null,
+      deleted: false,
+      created_at: new Date().toISOString(),
+    });
+  }
+}
+
 export function computeWoodFiDashboard(store: WoodFiRawStore, projectedMonths = 0) {
+  const safeHorizon = Math.max(0, Math.min(120, Math.round(projectedMonths)));
   const now = new Date();
   const baseYear = now.getFullYear();
   const baseMonth = now.getMonth() + 1;
 
-  const targetDate = new Date(baseYear, baseMonth - 1 + projectedMonths, 1);
-  const targetYear = targetDate.getFullYear();
-  const targetMonth = targetDate.getMonth() + 1;
-  const startDate = `${targetYear}-${String(targetMonth).padStart(2, "0")}-01`;
-  const nextMonth = targetMonth === 12 ? 1 : targetMonth + 1;
-  const nextYear = targetMonth === 12 ? targetYear + 1 : targetYear;
-  const endDate = `${nextYear}-${String(nextMonth).padStart(2, "0")}-01`;
+  const monthBounds = (offset: number) => {
+    const d = new Date(baseYear, baseMonth - 1 + offset, 1);
+    const y = d.getFullYear();
+    const m = d.getMonth() + 1;
+    const start = `${y}-${String(m).padStart(2, "0")}-01`;
+    const ny = m === 12 ? y + 1 : y;
+    const nm = m === 12 ? 1 : m + 1;
+    const end = `${ny}-${String(nm).padStart(2, "0")}-01`;
+    return { y, m, start, end };
+  };
 
+  const targetBounds = monthBounds(safeHorizon);
   const rawDebts = store.debts || [];
   const rawInvestments = store.investments || [];
   const rawTransactions = store.transactions || [];
-
   const nonDeletedBase = rawTransactions.filter((t) => !t.deleted);
-  const baseActiveTx = nonDeletedBase.filter(
-    (t) =>
-      (t.is_recurring ||
-        (t.date >= `${baseYear}-${String(baseMonth).padStart(2, "0")}-01` &&
-          t.date <
-            `${baseMonth === 12 ? baseYear + 1 : baseYear}-${String(
-              baseMonth === 12 ? 1 : baseMonth + 1
-            ).padStart(2, "0")}-01`)) &&
-      !t.covered_by_expense
-  );
 
-  // If current month has no dated non-recurring items, recurring items still apply
-  const projectedActivePool = projectTransactionsForFuture(
-    nonDeletedBase.filter(
-      (t) => t.is_recurring || (t.date >= startDate && t.date < endDate)
-    ),
-    rawDebts,
-    projectedMonths
-  );
-  const countedTx = projectedActivePool.filter((t) => !t.covered_by_expense);
+  // 1. Run exact compound amortization for every debt across the requested horizon
+  const simDebts = rawDebts.map((d) => simulateDebtSchedule(d, safeHorizon));
 
-  const monthlyIncome = countedTx
-    .filter((t) => t.type.toLowerCase() === "income")
-    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+  // Helper to compute exact active transactions & cash flow for any month offset m
+  const computeMonthCashFlow = (mOffset: number) => {
+    const { start, end } = monthBounds(mOffset);
+    const monthPool = nonDeletedBase.filter(
+      (t) => t.is_recurring || (t.date >= start && t.date < end)
+    );
+    const projectedPool = projectTransactionsForMonth(monthPool, simDebts, mOffset);
+    const counted = projectedPool.filter((t) => !t.covered_by_expense);
+    const income = counted
+      .filter((t) => t.type.toLowerCase() === "income")
+      .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+    const expenses = counted
+      .filter((t) => t.type.toLowerCase() !== "income")
+      .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+    return { projectedPool, counted, income: round2(income), expenses: round2(expenses), surplus: round2(income - expenses) };
+  };
 
-  const monthlyExpenses = countedTx
-    .filter((t) => t.type.toLowerCase() !== "income")
-    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+  const targetFlow = computeMonthCashFlow(safeHorizon);
+  const monthlyIncome = targetFlow.income;
+  const monthlyExpenses = targetFlow.expenses;
+  const monthlySurplus = targetFlow.surplus;
 
-  const monthlySurplus = monthlyIncome - monthlyExpenses;
+  // 2. Exact accumulated surplus across months 1..safeHorizon (automatically reflects
+  //    every shrinking interest charge, exact final-month payoff, and freed payments!)
+  let projectedSurplusAccumulated = monthlySurplus;
+  if (safeHorizon > 0) {
+    projectedSurplusAccumulated = 0;
+    for (let m = 1; m <= safeHorizon; m++) {
+      projectedSurplusAccumulated = round2(
+        projectedSurplusAccumulated + computeMonthCashFlow(m).surplus
+      );
+    }
+  }
 
-  const baseIncome = baseActiveTx
-    .filter((t) => t.type.toLowerCase() === "income")
-    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
-  const baseExpenses = baseActiveTx
-    .filter((t) => t.type.toLowerCase() !== "income")
-    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
-  const baseSurplus = baseIncome - baseExpenses;
-
+  // 3. Expense category breakdown for target month
   const catTotals: Record<string, number> = {};
-  for (const t of countedTx) {
+  for (const t of targetFlow.counted) {
     if (t.type.toLowerCase() === "income") continue;
     const key = t.type || "Miscellaneous";
-    catTotals[key] = (catTotals[key] || 0) + Number(t.amount || 0);
+    catTotals[key] = round2((catTotals[key] || 0) + Number(t.amount || 0));
   }
 
   const expenseCategories = Object.entries(catTotals)
@@ -337,91 +598,60 @@ export function computeWoodFiDashboard(store: WoodFiRawStore, projectedMonths = 
     }))
     .sort((a, b) => b.amount - a.amount);
 
-  const debts = rawDebts.map((d) => {
-    const baseBalance = Number(d.balance || 0);
-    const totalAmount = Number(d.total_amount || d.starting_balance || baseBalance);
-    const startingBalance = Math.max(totalAmount, baseBalance);
-    const totalInstallments = Number(d.total_installments || 0);
-    const baseInstallmentsPaid = Number(d.installments_paid || 0);
-    let minimumPayment = Number(d.minimum_payment || 0);
-    let baseMonthsRemaining =
-      minimumPayment > 0 && baseBalance > 0 ? Math.ceil(baseBalance / minimumPayment) : 0;
-
-    if (d.type === "Installments") {
-      minimumPayment = calculateInstallmentMonthlyPayment(d);
-      if (totalInstallments > 0) {
-        baseMonthsRemaining = Math.max(0, totalInstallments - baseInstallmentsPaid);
-      }
-    }
-
-    const projectedBalance =
-      projectedMonths > 0
-        ? Math.max(0, baseBalance - minimumPayment * projectedMonths)
-        : baseBalance;
-    const projectedInstallmentsPaid =
-      d.type === "Installments" && projectedMonths > 0
-        ? Math.min(totalInstallments || baseInstallmentsPaid + projectedMonths, baseInstallmentsPaid + projectedMonths)
-        : baseInstallmentsPaid;
-    const monthsRemaining = Math.max(0, baseMonthsRemaining - projectedMonths);
-    const apr = getDebtApr(d);
-    const monthlyInterest =
-      d.type === "Credit cards" ? calculateMonthlyInterest(projectedBalance, apr) : 0;
+  // 4. Debt cards payload at target month
+  const debts = simDebts.map((s) => {
+    const step = s.steps[Math.min(safeHorizon, s.steps.length - 1)];
+    const monthsRemaining = s.neverPaysOff
+      ? 0
+      : Math.max(0, s.baseMonthsRemaining - safeHorizon);
+    // For display on target month, show next month's monthly interest on the projected balance
+    const displayedMonthlyInterest =
+      s.apr > 0 && step.balance > 0 ? calculateMonthlyInterest(step.balance, s.apr) : 0;
 
     return {
-      id: String(d.id),
-      name: String(d.name || "Debt"),
-      type: String(d.type || "Miscellaneous"),
-      balance: projectedBalance,
-      baseBalance,
-      startingBalance,
-      totalAmount,
-      minimumPayment,
-      interestRate: apr,
-      monthlyInterest,
-      creditLimit: Number(d.credit_limit || 0),
-      totalInstallments,
-      installmentsPaid: projectedInstallmentsPaid,
-      baseInstallmentsPaid,
-      cardImageUrl: d.card_image_url || null,
-      hideFromNetWorth: Boolean(d.hide_from_net_worth),
+      id: String(s.raw.id),
+      name: String(s.raw.name || "Debt"),
+      type: String(s.raw.type || "Miscellaneous"),
+      balance: step.balance,
+      baseBalance: s.baseBalance,
+      startingBalance: s.startingBalance,
+      totalAmount: s.totalAmount,
+      minimumPayment: s.minimumPayment,
+      interestRate: s.apr,
+      monthlyInterest: displayedMonthlyInterest,
+      creditLimit: Number(s.raw.credit_limit || 0),
+      totalInstallments: s.totalInstallments,
+      installmentsPaid: step.installmentsPaid,
+      baseInstallmentsPaid: s.baseInstallmentsPaid,
+      cardImageUrl: s.raw.card_image_url || null,
+      hideFromNetWorth: Boolean(s.raw.hide_from_net_worth),
       monthsRemaining,
-      baseMonthsRemaining,
-      isPaid: projectedMonths > 0 && projectedBalance <= 0 && baseBalance > 0,
-      lastSyncedAt: d.last_synced_at || null,
+      baseMonthsRemaining: s.baseMonthsRemaining,
+      isPaid: safeHorizon > 0 && step.isPaidOff && s.baseBalance > 0,
+      neverPaysOff: s.neverPaysOff,
+      lastSyncedAt: s.raw.last_synced_at || null,
     };
   });
 
-  // Accumulated surplus over projectedMonths (rolling in freed debt payments)
-  let projectedSurplusAccumulated = monthlySurplus;
-  if (projectedMonths > 0) {
-    projectedSurplusAccumulated = 0;
-    for (let m = 1; m <= projectedMonths; m++) {
-      let sThisMonth = baseSurplus;
-      for (const d of debts) {
-        if (d.baseBalance > 0 && d.minimumPayment > 0 && m > d.baseMonthsRemaining) {
-          sThisMonth += d.minimumPayment;
-        }
-      }
-      projectedSurplusAccumulated += sThisMonth;
-    }
-  }
-
+  // 5. Investments compound projection
   const investments = rawInvestments.map((i) => {
     const baseVal = Number(i.current_value || 0);
     const contr = Number(i.monthly_contribution || 0);
     const pct = Number(i.monthly_percent_increase || 0);
     let val = baseVal;
-    if (projectedMonths > 0) {
-      if (pct > 0) {
+    if (safeHorizon > 0) {
+      if (pct !== 0) {
         const r = pct / 100;
         val =
-          baseVal * Math.pow(1 + r, projectedMonths) +
-          (contr > 0 ? contr * ((Math.pow(1 + r, projectedMonths) - 1) / r) : 0);
+          baseVal * Math.pow(1 + r, safeHorizon) +
+          (contr > 0 ? contr * ((Math.pow(1 + r, safeHorizon) - 1) / r) : 0);
       } else {
-        val = baseVal + contr * projectedMonths;
+        val = baseVal + contr * safeHorizon;
       }
+      val = Math.max(0, round2(val));
     }
-    const resolvedType = i.type || (i.asset_class === "Cash" ? "Liquid" : i.asset_class) || i.category || "Stocks";
+    const resolvedType =
+      i.type || (i.asset_class === "Cash" ? "Liquid" : i.asset_class) || i.category || "Stocks";
     return {
       id: String(i.id),
       name: String(i.name || "Account"),
@@ -438,19 +668,20 @@ export function computeWoodFiDashboard(store: WoodFiRawStore, projectedMonths = 
     };
   });
 
-  const totalDebt = debts.reduce((s, d) => (d.hideFromNetWorth ? s : s + d.balance), 0);
-  const totalAssets = investments.reduce(
-    (s, i) => (i.hideFromNetWorth ? s : s + i.currentValue),
-    0
+  const totalDebt = round2(
+    debts.reduce((s, d) => (d.hideFromNetWorth ? s : s + d.balance), 0)
+  );
+  const totalAssets = round2(
+    investments.reduce((s, i) => (i.hideFromNetWorth ? s : s + i.currentValue), 0)
   );
   const netWorth =
-    projectedMonths > 0
-      ? totalAssets - totalDebt + projectedSurplusAccumulated
-      : totalAssets - totalDebt;
+    safeHorizon > 0
+      ? round2(totalAssets - totalDebt + projectedSurplusAccumulated)
+      : round2(totalAssets - totalDebt);
 
-  // All transactions (including soft-deleted so UI can show Deleted Items + Put back)
+  // All transactions for Activity list (including soft-deleted for restore)
   const projectedAll = [
-    ...projectTransactionsForFuture(nonDeletedBase, rawDebts, projectedMonths),
+    ...projectTransactionsForMonth(nonDeletedBase, simDebts, safeHorizon),
     ...rawTransactions.filter((t) => t.deleted),
   ];
 
@@ -481,9 +712,9 @@ export function computeWoodFiDashboard(store: WoodFiRawStore, projectedMonths = 
     monthlyExpenses,
     monthlySurplus,
     projectedSurplusAccumulated,
-    projectedMonths,
-    targetMonth,
-    targetYear,
+    projectedMonths: safeHorizon,
+    targetMonth: targetBounds.m,
+    targetYear: targetBounds.y,
     totalDebt,
     totalAssets,
     expenseCategories,

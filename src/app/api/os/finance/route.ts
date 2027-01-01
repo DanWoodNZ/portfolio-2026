@@ -8,6 +8,7 @@ import {
   WoodFiRawStore,
   WoodFiRawTransaction,
   computeWoodFiDashboard,
+  syncLinkedDebtTransactions,
 } from "@/lib/woodos-finance";
 
 function getAdminSupabase() {
@@ -67,7 +68,7 @@ export async function GET(request: NextRequest) {
   }
 
   const monthsParam = Number(request.nextUrl.searchParams.get("months") || "0");
-  const projectedMonths = Number.isFinite(monthsParam) ? Math.max(0, Math.min(60, monthsParam)) : 0;
+  const projectedMonths = Number.isFinite(monthsParam) ? Math.max(0, Math.min(120, monthsParam)) : 0;
 
   const sb = getAdminSupabase();
   const { store, isLive } = await loadRawStore(sb);
@@ -96,7 +97,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { action } = body || {};
     const projectedMonths = Number.isFinite(Number(body?.projectedMonths))
-      ? Math.max(0, Math.min(60, Number(body.projectedMonths)))
+      ? Math.max(0, Math.min(120, Number(body.projectedMonths)))
       : 0;
 
     if (action === "import" && body.data) {
@@ -214,6 +215,7 @@ export async function POST(request: NextRequest) {
           created_at: new Date().toISOString(),
         };
         next.debts.push(newDebt);
+        syncLinkedDebtTransactions(next, newDebt);
         break;
       }
 
@@ -263,12 +265,17 @@ export async function POST(request: NextRequest) {
           }
           return merged;
         });
+        const updatedDebt = next.debts.find((d) => d.id === id);
+        if (updatedDebt) syncLinkedDebtTransactions(next, updatedDebt);
         break;
       }
 
       case "delete_debt": {
         const id = String(body.id || "");
         next.debts = next.debts.filter((d) => d.id !== id);
+        next.transactions = next.transactions.filter(
+          (t) => t.linked_debt_id !== id && t.linked_debt_id !== `${id}_interest`
+        );
         break;
       }
 

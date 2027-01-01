@@ -86,6 +86,10 @@ body:has([data-woodos-theme="light"]) {
   background-color: #FFFFFF !important;
 }
 
+[data-woodos-theme="light"] .ring-\[\#141416\] {
+  --tw-ring-color: #FFFFFF !important;
+}
+
 [data-woodos-theme="light"] .bg-\[\#1B1B1F\],
 [data-woodos-theme="light"] .bg-\[\#1C1C20\],
 [data-woodos-theme="light"] .bg-\[\#1F1F23\],

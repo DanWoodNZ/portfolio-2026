@@ -52,6 +52,7 @@ export interface WebFinanceDebt {
   monthsRemaining: number;
   baseMonthsRemaining?: number;
   isPaid?: boolean;
+  neverPaysOff?: boolean;
   lastSyncedAt?: string | null;
 }
 
@@ -937,10 +938,16 @@ export default function WoodOSFinancesView({
                             className={`text-xs tabular-nums shrink-0 ${
                               d.isPaid
                                 ? "text-[#8EC65A] font-semibold"
+                                : d.neverPaysOff
+                                ? "text-[#E56B6F] font-medium"
                                 : "text-[#8E8E93]"
                             }`}
                           >
-                            {d.isPaid ? "Paid" : `${d.monthsRemaining} mo`}
+                            {d.isPaid
+                              ? "Paid"
+                              : d.neverPaysOff
+                              ? "Min < int."
+                              : `${d.monthsRemaining} mo`}
                           </span>
                         </div>
                         <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
@@ -1122,14 +1129,16 @@ export default function WoodOSFinancesView({
                       const barColor =
                         isLoan || isInst ? "#5AD6C9" : "#F0A663";
 
-                      const payoffDate = new Date();
+                      const payoffDate = new Date(projectionDate);
                       payoffDate.setMonth(
                         payoffDate.getMonth() + debt.monthsRemaining
                       );
-                      const payoffStr = payoffDate.toLocaleDateString("en-US", {
-                        month: "short",
-                        year: "numeric",
-                      });
+                      const payoffStr = debt.neverPaysOff
+                        ? "Payment < interest"
+                        : payoffDate.toLocaleDateString("en-US", {
+                            month: "short",
+                            year: "numeric",
+                          });
 
                       return (
                         <button

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { isWoodOSRequestAuthenticated } from "@/lib/woodos-auth";
+import { loadNoteSharesMap, saveNoteSharesMap } from "@/lib/woodos-note-shares";
 import seedBooks from "@/data/woodos/seed-books.json";
 import seedWeights from "@/data/woodos/seed-weights.json";
 
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest) {
     supabaseError = "Missing SUPABASE_SERVICE_ROLE_KEY in server environment.";
   } else {
     try {
-      const [nRes, hRes, tRes, bRes, wRes, slRes, stRes, alRes] = await Promise.all([
+      const [nRes, hRes, tRes, bRes, wRes, slRes, stRes, alRes, noteShares] = await Promise.all([
         sb.from("os_notes").select("*").order("updated_at", { ascending: false }),
         sb.from("os_habits").select("*").order("sort_order", { ascending: true }),
         sb.from("os_tasks").select("*").order("created_at", { ascending: false }),
@@ -45,6 +46,7 @@ export async function GET(request: NextRequest) {
         sb.from("os_sleep_logs").select("*").order("recorded_date", { ascending: false }).limit(14),
         sb.from("os_step_logs").select("*").order("recorded_date", { ascending: false }).limit(14),
         sb.from("os_alarms").select("*").order("updated_at", { ascending: false }),
+        loadNoteSharesMap(sb),
       ]);
 
       const firstErr = nRes.error || bRes.error || wRes.error;
@@ -174,7 +176,12 @@ export async function GET(request: NextRequest) {
           }));
         }
 
-        if (nRes.data && nRes.data.length > 0) notes = nRes.data;
+        if (nRes.data && nRes.data.length > 0) {
+          notes = nRes.data.map((row: Record<string, unknown>) => ({
+            ...row,
+            share: noteShares[String(row.id || "")] ?? null,
+          }));
+        }
         if (hRes.data && hRes.data.length > 0) habits = hRes.data;
         if (tRes.data && tRes.data.length > 0) tasks = tRes.data;
         if (slRes.data && slRes.data.length > 0) sleepLogs = slRes.data;
@@ -232,6 +239,13 @@ export async function POST(request: NextRequest) {
 
     if (action === "delete" && id) {
       const { error } = await sb.from(table).delete().eq("id", id);
+      if (entity === "note" && !error) {
+        const shares = await loadNoteSharesMap(sb);
+        if (shares[String(id)]) {
+          delete shares[String(id)];
+          await saveNoteSharesMap(sb, shares).catch(() => {});
+        }
+      }
       return NextResponse.json({ synced: !error, error: error?.message });
     }
 
@@ -244,7 +258,15 @@ export async function POST(request: NextRequest) {
               weight_lbs: w.weight_lbs,
               photo_url: w.photo_url ?? null,
             }))
-          : items;
+          : entity === "note"
+            ? items.map((n: Record<string, unknown>) => ({
+                id: n.id,
+                title: n.title ?? "",
+                body: n.body ?? "",
+                category: n.category ?? "fun",
+                updated_at: n.updated_at || new Date().toISOString(),
+              }))
+            : items;
       const { error } = await sb.from(table).upsert(mapped);
       return NextResponse.json({ synced: !error, count: mapped.length, error: error?.message });
     }
@@ -258,7 +280,15 @@ export async function POST(request: NextRequest) {
               weight_lbs: item.weight_lbs,
               photo_url: item.photo_url ?? null,
             }
-          : item;
+          : entity === "note"
+            ? {
+                id: item.id,
+                title: item.title ?? "",
+                body: item.body ?? "",
+                category: item.category ?? "fun",
+                updated_at: item.updated_at || new Date().toISOString(),
+              }
+            : item;
       const { error } = await sb.from(table).upsert(payload);
       return NextResponse.json({ synced: !error, error: error?.message });
     }

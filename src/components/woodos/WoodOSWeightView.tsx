@@ -56,64 +56,99 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
     [entries]
   );
 
-  const { chartEntries, windowStartMs, windowEndMs, rangeCaption } = useMemo(() => {
+  const { chartEntries, windowStartMs, windowEndMs, bridgeStartWeight, rangeCaption } = useMemo(() => {
     const asc = [...sortedDesc].reverse();
     if (asc.length === 0) {
-      return { chartEntries: asc, windowStartMs: 0, windowEndMs: 86400000, rangeCaption: "No entries" };
+      return {
+        chartEntries: asc,
+        windowStartMs: 0,
+        windowEndMs: 86400000,
+        bridgeStartWeight: null as number | null,
+        rangeCaption: "No entries",
+      };
     }
     const toMs = (iso: string) => new Date(iso + "T12:00:00").getTime();
+    const firstMs = toMs(asc[0].date);
     const lastMs = toMs(asc[asc.length - 1].date);
 
-    let subset = asc;
-    if (range !== "All") {
-      const monthsMap: Record<Exclude<RangeKey, "All">, number> = {
-        "1M": 1,
-        "2M": 2,
-        "3M": 3,
-        "6M": 6,
-        "1Y": 12,
-      };
-      const anchor = new Date(lastMs);
-      const cutoff = new Date(anchor);
-      cutoff.setMonth(cutoff.getMonth() - monthsMap[range]);
-      const cutoffMs = cutoff.getTime();
-      const filtered = asc.filter((e) => toMs(e.date) >= cutoffMs);
-      if (filtered.length >= 2) {
-        subset = filtered;
-      } else if (asc.length >= 2) {
-        // Always include the immediately preceding point so a trend line draws cleanly
-        subset = asc.slice(-2);
-      } else {
-        subset = asc;
-      }
-    }
-
-    // Fit the entries inside the selected range edge-to-edge (same logic as All)
-    const startMs = toMs(subset[0].date);
-    const endMs = Math.max(toMs(subset[subset.length - 1].date), startMs + 86400000);
-    const fmtSpan = (iso: string) => {
-      const p = iso.split("-").map(Number);
-      if (p.length !== 3) return iso;
-      const d = new Date(p[0], p[1] - 1, p[2]);
+    const fmtDate = (ms: number, includeYear: boolean) => {
+      const d = new Date(ms);
       return d.toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",
-        ...(range === "All" ? { year: "2-digit" } : {}),
+        ...(includeYear ? { year: "2-digit" } : {}),
       });
     };
-    const caption =
-      subset.length === 1
-        ? `${fmtSpan(subset[0].date)} · 1 entry`
-        : `${fmtSpan(subset[0].date)} – ${fmtSpan(subset[subset.length - 1].date)} · ${subset.length} entries`;
 
-    return { chartEntries: subset, windowStartMs: startMs, windowEndMs: endMs, rangeCaption: caption };
+    if (range === "All") {
+      const endMs = Math.max(lastMs, firstMs + 86400000);
+      return {
+        chartEntries: asc,
+        windowStartMs: firstMs,
+        windowEndMs: endMs,
+        bridgeStartWeight: null as number | null,
+        rangeCaption: `${fmtDate(firstMs, true)} – ${fmtDate(lastMs, true)} · ${asc.length} logs`,
+      };
+    }
+
+    const monthsMap: Record<Exclude<RangeKey, "All">, number> = {
+      "1M": 1,
+      "2M": 2,
+      "3M": 3,
+      "6M": 6,
+      "1Y": 12,
+    };
+    const endDate = new Date(lastMs);
+    const startDate = new Date(endDate);
+    startDate.setMonth(startDate.getMonth() - monthsMap[range]);
+    const startMs = startDate.getTime();
+    const endMs = Math.max(lastMs, startMs + 86400000);
+
+    const inWindow = asc.filter((e) => {
+      const t = toMs(e.date);
+      return t >= startMs && t <= endMs;
+    });
+
+    // Find immediately preceding entry before startMs to draw a smooth dashed trend bridge
+    // across empty months (like Apple Health) so 6M and 1Y visibly zoom out without blank voids!
+    let prevBefore: WebWeightEntry | null = null;
+    for (let i = asc.length - 1; i >= 0; i--) {
+      if (toMs(asc[i].date) < startMs) {
+        prevBefore = asc[i];
+        break;
+      }
+    }
+
+    let bridgeW: number | null = null;
+    if (prevBefore && inWindow.length > 0) {
+      const t0 = toMs(prevBefore.date);
+      const t1 = toMs(inWindow[0].date);
+      if (t1 > t0 && t1 > startMs) {
+        const frac = (startMs - t0) / (t1 - t0);
+        bridgeW = prevBefore.weight_lbs + (inWindow[0].weight_lbs - prevBefore.weight_lbs) * frac;
+      }
+    }
+
+    const showYr = range === "1Y";
+    const caption = `${fmtDate(startMs, showYr)} – ${fmtDate(lastMs, showYr)} · ${inWindow.length} ${
+      inWindow.length === 1 ? "log" : "logs"
+    }`;
+
+    return {
+      chartEntries: inWindow,
+      windowStartMs: startMs,
+      windowEndMs: endMs,
+      bridgeStartWeight: bridgeW,
+      rangeCaption: caption,
+    };
   }, [sortedDesc, range]);
 
   const activeEntry =
     scrubIdx !== null && chartEntries[scrubIdx] ? chartEntries[scrubIdx] : sortedDesc[0];
 
-  const { minY, maxY, points } = useMemo(() => {
+  const { minY, maxY, points, bridgeStartPt } = useMemo(() => {
     const weights = chartEntries.map((e) => e.weight_lbs);
+    if (bridgeStartWeight !== null) weights.push(bridgeStartWeight);
     const low = Math.min(...(weights.length ? weights : [240]));
     const high = Math.max(...(weights.length ? weights : [270]));
     const min = Math.floor((low - 5) / 10) * 10;
@@ -128,8 +163,12 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
         y: 100 - ((e.weight_lbs - min) / spanY) * 100,
       };
     });
-    return { minY: min, maxY: max, points: pts };
-  }, [chartEntries, windowStartMs, windowEndMs]);
+    const bPt =
+      bridgeStartWeight !== null && pts.length > 0 && pts[0].x > 1.5
+        ? { x: 0, y: 100 - ((bridgeStartWeight - min) / spanY) * 100 }
+        : null;
+    return { minY: min, maxY: max, points: pts, bridgeStartPt: bPt };
+  }, [chartEntries, windowStartMs, windowEndMs, bridgeStartWeight]);
 
   const yTicks = useMemo(() => {
     const step = (maxY - minY) / 3;
@@ -370,6 +409,26 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
                 />
               ))}
 
+              {bridgeStartPt && points.length > 0 && (
+                <>
+                  <path
+                    d={`M ${bridgeStartPt.x} ${bridgeStartPt.y} L ${points[0].x} ${points[0].y} L ${points[0].x} 100 L 0 100 Z`}
+                    fill="url(#weightPinkDesktop)"
+                    opacity="0.35"
+                  />
+                  <line
+                    x1={bridgeStartPt.x}
+                    y1={bridgeStartPt.y}
+                    x2={points[0].x}
+                    y2={points[0].y}
+                    stroke="#F294C2"
+                    strokeOpacity="0.45"
+                    strokeWidth="1.8"
+                    strokeDasharray="4 4"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                </>
+              )}
               {areaPath && <path d={areaPath} fill="url(#weightPinkDesktop)" />}
               {linePath && (
                 <path

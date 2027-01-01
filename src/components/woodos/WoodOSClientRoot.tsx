@@ -23,6 +23,7 @@ import {
   Receipt,
   RefreshCw,
   Scale,
+  Share2,
   Sunrise,
   Trash2,
   TrendingUp,
@@ -38,6 +39,10 @@ import WoodOSFinancesView, {
   FinanceSubTab,
   WebFinancePayload,
 } from "./WoodOSFinancesView";
+import WoodOSNoteShareModal, {
+  CollaboratorAvatarStack,
+  WebNoteShare,
+} from "./WoodOSNoteShareModal";
 import seedBooks from "@/data/woodos/seed-books.json";
 import seedWeights from "@/data/woodos/seed-weights.json";
 import { SAMPLE_WOODFI_STORE, computeWoodFiDashboard } from "@/lib/woodos-finance";
@@ -58,6 +63,7 @@ interface WebNote {
   body: string;
   category: "fun" | "work" | "life";
   updated_at: string;
+  share?: WebNoteShare | null;
 }
 
 interface WebHabit {
@@ -216,6 +222,8 @@ export default function WoodOSClientRoot({
   const [noteFilter, setNoteFilter] = useState<"all" | "work" | "life" | "fun">("all");
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [noteMenuOpen, setNoteMenuOpen] = useState(false);
+  const [noteCategoryMenuOpen, setNoteCategoryMenuOpen] = useState(false);
+  const [shareModalNoteId, setShareModalNoteId] = useState<string | null>(null);
 
   // Quick add state
   const [addingTask, setAddingTask] = useState(false);
@@ -1151,32 +1159,29 @@ export default function WoodOSClientRoot({
                       key={n.id}
                       layoutId={`woodos-note-${n.id}`}
                       type="button"
-                      onClick={() => setSelectedNoteId(n.id)}
-                      transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                      onClick={() => {
+                        setNoteMenuOpen(false);
+                        setNoteCategoryMenuOpen(false);
+                        setSelectedNoteId(n.id);
+                      }}
+                      transition={{ type: "spring", stiffness: 380, damping: 34 }}
                       className="w-full text-left rounded-[20px] px-5 py-4 bg-[#141416] hover:bg-[#1B1B1F] flex flex-col justify-between gap-3 transition-colors"
                     >
                       <div className="flex items-start justify-between gap-3 w-full">
                         <div className="min-w-0">
-                          <motion.p
-                            layoutId={`woodos-note-date-${n.id}`}
-                            className="text-[11px] font-medium text-[#8E8E93] tabular-nums"
-                          >
+                          <p className="text-[11px] font-medium text-[#8E8E93] tabular-nums">
                             {n.updated_at.slice(5, 10).replace("-", "/")} {n.updated_at.slice(0, 4)}
-                          </motion.p>
-                          <motion.p
-                            layoutId={`woodos-note-title-${n.id}`}
-                            className="text-lg font-semibold truncate mt-1 text-white"
-                          >
+                          </p>
+                          <p className="text-lg font-semibold truncate mt-1 text-white">
                             {n.title || "Untitled note"}
-                          </motion.p>
+                          </p>
                         </div>
-                        <motion.span
-                          layoutId={`woodos-note-badge-${n.id}`}
-                          className="px-2.5 h-5 rounded-full text-[10.5px] font-semibold text-black flex items-center capitalize shrink-0"
+                        <span
+                          className="w-[62px] h-6 rounded-full text-[10.5px] font-semibold text-[#141416] flex items-center justify-center capitalize shrink-0"
                           style={{ backgroundColor: badgeColor }}
                         >
                           {n.category}
-                        </motion.span>
+                        </span>
                       </div>
 
                       {n.body.trim() && (
@@ -1184,55 +1189,60 @@ export default function WoodOSClientRoot({
                           {n.body}
                         </p>
                       )}
+
+                      {n.share && n.share.access !== "off" && (
+                        <div className="pt-0.5 flex items-center justify-between">
+                          <CollaboratorAvatarStack share={n.share} size="xs" />
+                        </div>
+                      )}
                     </motion.button>
                   );
                 })}
               </div>
 
-              {/* Dynamic Expanded Note Editor (morphs from the tapped card) */}
+              {/* Dynamic Expanded Note Editor (clean non-warping header growth + fade pill) */}
               <AnimatePresence>
                 {activeNote && (
                   <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    transition={{ duration: 0.18 }}
+                    transition={{ duration: 0.16 }}
                     onClick={() => {
                       setNoteMenuOpen(false);
+                      setNoteCategoryMenuOpen(false);
                       setSelectedNoteId(null);
                     }}
                     className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center sm:p-6"
                   >
                     <motion.div
                       layoutId={`woodos-note-${activeNote.id}`}
-                      transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                      transition={{ type: "spring", stiffness: 380, damping: 34 }}
                       onClick={(e) => {
                         e.stopPropagation();
                         if (noteMenuOpen) setNoteMenuOpen(false);
+                        if (noteCategoryMenuOpen) setNoteCategoryMenuOpen(false);
                       }}
                       className="w-full h-[94dvh] sm:h-auto sm:max-h-[85vh] sm:max-w-2xl bg-[#141416] rounded-t-[28px] sm:rounded-[28px] p-6 sm:p-8 flex flex-col shadow-2xl overflow-hidden"
                     >
-                      {/* Top Bar: Category + Date on left | Ellipsis (...) + Close (X) on top right */}
-                      <div className="flex items-center justify-between gap-3 mb-5">
-                        <div className="flex items-center gap-3">
-                          <motion.button
-                            layoutId={`woodos-note-badge-${activeNote.id}`}
+                      {/* Top Bar: Fixed-width Category Dropdown + Date | Collaborators + Share + Ellipsis + Close */}
+                      <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.16 }}
+                        className="flex items-center justify-between gap-3 mb-5"
+                      >
+                        <div className="flex items-center gap-3 relative">
+                          {/* Fixed-Width Category Dropdown Pill */}
+                          <button
                             type="button"
-                            onClick={() => {
-                              const order: ("fun" | "work" | "life")[] = ["fun", "work", "life"];
-                              const nextCat =
-                                order[(order.indexOf(activeNote.category) + 1) % order.length];
-                              const updated = {
-                                ...activeNote,
-                                category: nextCat,
-                                updated_at: new Date().toISOString(),
-                              };
-                              setNotes((p) =>
-                                p.map((x) => (x.id === activeNote.id ? updated : x))
-                              );
-                              pushSync({ entity: "note", action: "upsert", item: updated });
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setNoteMenuOpen(false);
+                              setNoteCategoryMenuOpen((v) => !v);
                             }}
-                            className="px-3 h-7 rounded-full text-xs font-semibold text-black capitalize"
+                            className="w-[74px] h-7 rounded-full text-xs font-semibold text-[#141416] inline-flex items-center justify-center gap-1 capitalize transition-opacity hover:opacity-90"
                             style={{
                               backgroundColor:
                                 activeNote.category === "work"
@@ -1241,29 +1251,110 @@ export default function WoodOSClientRoot({
                                   ? "#F2AD6E"
                                   : "#F495D3",
                             }}
-                            title="Tap to cycle category"
+                            aria-label="Choose note category"
                           >
-                            {activeNote.category}
-                          </motion.button>
+                            <span>{activeNote.category}</span>
+                            <ChevronDown className="w-3 h-3 opacity-70" />
+                          </button>
 
-                          <motion.span
-                            layoutId={`woodos-note-date-${activeNote.id}`}
-                            className="text-xs font-medium text-[#8E8E93] tabular-nums"
-                          >
+                          {noteCategoryMenuOpen && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="absolute left-0 top-9 z-30 w-36 rounded-2xl bg-[#1F1F23] p-1.5 shadow-2xl border border-white/[0.08]"
+                            >
+                              {(
+                                [
+                                  { id: "work", label: "Work", color: "#8EC65A" },
+                                  { id: "life", label: "Life", color: "#F2AD6E" },
+                                  { id: "fun", label: "Fun", color: "#F495D3" },
+                                ] as const
+                              ).map((cat) => {
+                                const isSel = activeNote.category === cat.id;
+                                return (
+                                  <button
+                                    key={cat.id}
+                                    type="button"
+                                    onClick={() => {
+                                      const updated = {
+                                        ...activeNote,
+                                        category: cat.id,
+                                        updated_at: new Date().toISOString(),
+                                      };
+                                      setNotes((p) =>
+                                        p.map((x) => (x.id === activeNote.id ? updated : x))
+                                      );
+                                      pushSync({ entity: "note", action: "upsert", item: updated });
+                                      setNoteCategoryMenuOpen(false);
+                                    }}
+                                    className={`w-full px-3 h-9 rounded-xl text-left text-xs font-medium flex items-center justify-between transition-colors ${
+                                      isSel
+                                        ? "bg-white/[0.09] text-white"
+                                        : "text-white/80 hover:bg-white/[0.06] hover:text-white"
+                                    }`}
+                                  >
+                                    <span>{cat.label}</span>
+                                    <span
+                                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                                      style={{ backgroundColor: cat.color }}
+                                    />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          <span className="text-xs font-medium text-[#8E8E93] tabular-nums">
                             {activeNote.updated_at.slice(5, 10).replace("-", "/")}{" "}
                             {activeNote.updated_at.slice(0, 4)}
-                          </motion.span>
+                          </span>
                         </div>
 
                         <div className="flex items-center gap-2 relative">
+                          {/* Live Collaborator Avatars (click to open Share modal) */}
+                          <CollaboratorAvatarStack
+                            share={activeNote.share}
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setNoteMenuOpen(false);
+                              setNoteCategoryMenuOpen(false);
+                              setShareModalNoteId(activeNote.id);
+                            }}
+                          />
+
+                          {/* Share Button (Figma × iOS style) */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setNoteMenuOpen(false);
+                              setNoteCategoryMenuOpen(false);
+                              setShareModalNoteId(activeNote.id);
+                            }}
+                            className={`h-9 px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                              activeNote.share && activeNote.share.access !== "off"
+                                ? "bg-[#5AD6C9]/15 text-[#5AD6C9] hover:bg-[#5AD6C9]/25"
+                                : "bg-[#1B1B1F] hover:bg-white/10 text-white"
+                            }`}
+                            aria-label="Share note"
+                          >
+                            <Share2 className="w-3.5 h-3.5" />
+                            <span>
+                              {activeNote.share && activeNote.share.access !== "off"
+                                ? "Shared"
+                                : "Share"}
+                            </span>
+                          </button>
+
                           {/* Ellipsis Menu Button (Duplicate / Delete) */}
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
+                              setNoteCategoryMenuOpen(false);
                               setNoteMenuOpen((v) => !v);
                             }}
-                            className="w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 text-white/80 hover:text-white flex items-center justify-center transition-colors"
+                            className="w-9 h-9 rounded-full bg-[#1B1B1F] hover:bg-white/10 text-white/80 hover:text-white flex items-center justify-center transition-colors"
                             aria-label="Note options"
                           >
                             <MoreHorizontal className="w-4 h-4" />
@@ -1274,9 +1365,10 @@ export default function WoodOSClientRoot({
                             type="button"
                             onClick={() => {
                               setNoteMenuOpen(false);
+                              setNoteCategoryMenuOpen(false);
                               setSelectedNoteId(null);
                             }}
-                            className="w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 text-white/80 hover:text-white flex items-center justify-center transition-colors"
+                            className="w-9 h-9 rounded-full bg-[#1B1B1F] hover:bg-white/10 text-white/80 hover:text-white flex items-center justify-center transition-colors"
                             aria-label="Close note"
                           >
                             <X className="w-4 h-4" />
@@ -1328,9 +1420,16 @@ export default function WoodOSClientRoot({
                             </div>
                           )}
                         </div>
-                      </div>
+                      </motion.div>
 
-                      <motion.div layoutId={`woodos-note-title-${activeNote.id}`}>
+                      {/* Uniform aspect-preserving header growth (zero horizontal stretching/warping) */}
+                      <motion.div
+                        initial={{ opacity: 0.72, scale: 0.88, y: -4 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.94 }}
+                        transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                        style={{ transformOrigin: "left center" }}
+                      >
                         <input
                           type="text"
                           value={activeNote.title}
@@ -1351,7 +1450,10 @@ export default function WoodOSClientRoot({
                         />
                       </motion.div>
 
-                      <textarea
+                      <motion.textarea
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ duration: 0.18, delay: 0.04 }}
                         value={activeNote.body}
                         onChange={(e) => {
                           const updated = {
@@ -1371,6 +1473,27 @@ export default function WoodOSClientRoot({
                   </motion.div>
                 )}
               </AnimatePresence>
+
+              {/* Figma × iOS Collaborative Note Share Modal */}
+              {shareModalNoteId && (() => {
+                const target = notes.find((n) => n.id === shareModalNoteId);
+                if (!target) return null;
+                return (
+                  <WoodOSNoteShareModal
+                    noteId={target.id}
+                    noteTitle={target.title}
+                    share={target.share ?? null}
+                    onUpdated={(nextShare) => {
+                      setNotes((prev) =>
+                        prev.map((x) =>
+                          x.id === target.id ? { ...x, share: nextShare } : x
+                        )
+                      );
+                    }}
+                    onClose={() => setShareModalNoteId(null)}
+                  />
+                );
+              })()}
             </div>
           )}
 

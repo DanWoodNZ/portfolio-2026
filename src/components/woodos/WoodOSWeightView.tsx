@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 
 export interface WebWeightEntry {
   id: string;
@@ -15,7 +15,6 @@ const RANGES: RangeKey[] = ["1M", "2M", "3M", "6M", "1Y", "All"];
 
 interface Props {
   entries: WebWeightEntry[];
-  onBack: () => void;
   onAdd: (date: string, weightLbs: number) => void;
   onDelete: (id: string) => void;
 }
@@ -40,7 +39,7 @@ function formatMD(iso: string): string {
   return `${parts[1]}/${parts[2]}`;
 }
 
-export default function WoodOSWeightView({ entries, onBack, onAdd, onDelete }: Props) {
+export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
   const [range, setRange] = useState<RangeKey>("3M");
   const [scrubIdx, setScrubIdx] = useState<number | null>(null);
   const [showAdd, setShowAdd] = useState(false);
@@ -96,9 +95,9 @@ export default function WoodOSWeightView({ entries, onBack, onAdd, onDelete }: P
 
   const xTicks = useMemo(() => {
     if (chartEntries.length === 0) return [];
-    if (chartEntries.length <= 5) return chartEntries.map((e) => formatMD(e.date));
+    if (chartEntries.length <= 6) return chartEntries.map((e) => formatMD(e.date));
     const n = chartEntries.length;
-    return [0, Math.floor(n / 4), Math.floor(n / 2), Math.floor((n * 3) / 4), n - 1].map((i) =>
+    return [0, Math.floor(n / 5), Math.floor((n * 2) / 5), Math.floor((n * 3) / 5), Math.floor((n * 4) / 5), n - 1].map((i) =>
       formatMD(chartEntries[i].date)
     );
   }, [chartEntries]);
@@ -112,6 +111,21 @@ export default function WoodOSWeightView({ entries, onBack, onAdd, onDelete }: P
     if (!linePath || points.length < 2) return "";
     return `${linePath} L ${points[points.length - 1].x} 100 L ${points[0].x} 100 Z`;
   }, [linePath, points]);
+
+  const rangeDelta = useMemo(() => {
+    if (chartEntries.length < 2) return 0;
+    return chartEntries[chartEntries.length - 1].weight_lbs - chartEntries[0].weight_lbs;
+  }, [chartEntries]);
+
+  const lowestWeight = useMemo(
+    () => (sortedDesc.length ? Math.min(...sortedDesc.map((e) => e.weight_lbs)) : 0),
+    [sortedDesc]
+  );
+
+  const highestWeight = useMemo(
+    () => (sortedDesc.length ? Math.max(...sortedDesc.map((e) => e.weight_lbs)) : 0),
+    [sortedDesc]
+  );
 
   const updateScrubFromClientX = (clientX: number) => {
     const svg = svgRef.current;
@@ -132,95 +146,106 @@ export default function WoodOSWeightView({ entries, onBack, onAdd, onDelete }: P
 
   return (
     <div className="space-y-6">
-      {/* Top Bar */}
-      <div className="flex items-center justify-between">
-        <button
-          type="button"
-          onClick={onBack}
-          className="w-10 h-10 rounded-full bg-[#141416] hover:bg-[#1E1E22] flex items-center justify-center transition-colors"
-          aria-label="Back to Schedule"
-        >
-          <ArrowLeft className="w-4 h-4" />
-        </button>
-        <span className="text-sm font-medium text-white/90">
-          {activeEntry ? formatShortDate(activeEntry.date) : "Weight Tracker"}
-        </span>
-        <button
-          type="button"
-          onClick={() => setShowAdd((s) => !s)}
-          className="w-10 h-10 rounded-full bg-[#141416] hover:bg-[#1E1E22] flex items-center justify-center transition-colors"
-          aria-label="Log weight"
-        >
-          <Plus className="w-4 h-4" />
-        </button>
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className={`text-sm font-medium ${scrubIdx !== null ? "text-[#F294C2]" : "text-[#8E8E93]"}`}>
+            {scrubIdx !== null && activeEntry
+              ? `Weight on ${formatShortDate(activeEntry.date)}`
+              : "Current weight"}
+          </p>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-4xl lg:text-[48px] leading-none font-bold tracking-[-0.03em] tabular-nums">
+              {activeEntry ? activeEntry.weight_lbs.toFixed(1) : "—"}
+            </span>
+            <span className="text-base font-medium text-[#8E8E93]">lbs</span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex bg-[#141416] p-1 rounded-full gap-1">
+            {RANGES.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => {
+                  setScrubIdx(null);
+                  setRange(r);
+                }}
+                className={`px-3 h-8 rounded-full text-xs font-semibold transition-colors ${
+                  range === r ? "bg-[#2C2C30] text-white" : "text-[#8E8E93] hover:text-white"
+                }`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowAdd((s) => !s)}
+            className="h-10 px-4 rounded-full bg-white text-black text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <Plus className="w-4 h-4" /> Log weight
+          </button>
+        </div>
       </div>
 
-      {/* Add Weight Inline Card */}
       {showAdd && (
-        <div className="bg-[#141416] rounded-[20px] p-4 space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block">
-              <span className="text-xs text-[#8E8E93]">Weight (lbs)</span>
-              <input
-                type="number"
-                step="0.1"
-                value={draftWeight}
-                onChange={(e) => setDraftWeight(e.target.value)}
-                className="mt-1 w-full rounded-xl bg-black px-3 py-2.5 text-sm font-semibold tabular-nums text-white outline-none"
-              />
-            </label>
-            <label className="block">
-              <span className="text-xs text-[#8E8E93]">Date</span>
-              <input
-                type="date"
-                value={draftDate}
-                onChange={(e) => setDraftDate(e.target.value)}
-                className="mt-1 w-full rounded-xl bg-black px-3 py-2.5 text-sm font-medium text-white outline-none"
-              />
-            </label>
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowAdd(false)}
-              className="px-4 py-2 rounded-full text-xs font-medium text-[#8E8E93] hover:text-white"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const parsed = parseFloat(draftWeight);
-                if (!Number.isNaN(parsed) && parsed > 0) {
-                  onAdd(draftDate, parsed);
-                  setShowAdd(false);
-                }
-              }}
-              className="px-5 py-2 rounded-full bg-white text-black text-xs font-semibold"
-            >
-              Save entry
-            </button>
-          </div>
+        <div className="bg-[#141416] rounded-[20px] p-5 flex flex-wrap items-end gap-3">
+          <label className="block flex-1 min-w-[140px]">
+            <span className="text-xs text-[#8E8E93]">Weight (lbs)</span>
+            <input
+              type="number"
+              step="0.1"
+              value={draftWeight}
+              onChange={(e) => setDraftWeight(e.target.value)}
+              className="mt-1 w-full h-10 rounded-xl bg-black px-3 text-sm font-semibold tabular-nums text-white outline-none"
+            />
+          </label>
+          <label className="block flex-1 min-w-[150px]">
+            <span className="text-xs text-[#8E8E93]">Date</span>
+            <input
+              type="date"
+              value={draftDate}
+              onChange={(e) => setDraftDate(e.target.value)}
+              className="mt-1 w-full h-10 rounded-xl bg-black px-3 text-sm text-white outline-none"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              const parsed = parseFloat(draftWeight);
+              if (!Number.isNaN(parsed) && parsed > 0) {
+                onAdd(draftDate, parsed);
+                setShowAdd(false);
+              }
+            }}
+            className="h-10 px-5 rounded-xl bg-white text-black text-xs font-semibold"
+          >
+            Save entry
+          </button>
         </div>
       )}
 
-      {/* Active Weight Header (Updates live as you drag across the graph!) */}
-      <div>
-        <p className={`text-sm font-medium ${scrubIdx !== null ? "text-[#F294C2]" : "text-[#8E8E93]"}`}>
-          {scrubIdx !== null && activeEntry ? formatShortDate(activeEntry.date) : "Current weight"}
-        </p>
-        <div className="mt-0.5 flex items-baseline gap-1.5">
-          <span className="text-[44px] leading-none font-bold tracking-[-0.03em] tabular-nums">
-            {activeEntry ? activeEntry.weight_lbs.toFixed(1) : "—"}
+      {/* Wide Interactive Scrubbable Pink Chart Card */}
+      <div className="bg-[#141416] rounded-[24px] p-6 select-none touch-none">
+        <div className="flex items-center justify-between mb-4">
+          <span className="text-xs font-medium text-[#8E8E93]">
+            Drag or hover across the chart to inspect historical measurements
           </span>
-          <span className="text-sm font-medium text-[#8E8E93]">lbs</span>
+          <span
+            className={`text-xs font-semibold tabular-nums ${
+              rangeDelta <= 0 ? "text-[#8EC65A]" : "text-[#F294C2]"
+            }`}
+          >
+            {rangeDelta > 0 ? "+" : ""}
+            {rangeDelta.toFixed(1)} lbs ({range})
+          </span>
         </div>
-      </div>
 
-      {/* Interactive Scrubbable Pink Area Line Chart */}
-      <div className="select-none touch-none">
-        <div className="flex gap-3 items-stretch h-[200px]">
-          <div className="flex flex-col justify-between text-[11px] font-medium tabular-nums text-[#8E8E93] w-7">
+        <div className="flex gap-4 items-stretch h-[240px]">
+          <div className="flex flex-col justify-between text-[11px] font-medium tabular-nums text-[#8E8E93] w-8">
             {yTicks.map((t, i) => (
               <span key={i}>{t}</span>
             ))}
@@ -237,16 +262,14 @@ export default function WoodOSWeightView({ entries, onBack, onAdd, onDelete }: P
               }}
               onPointerMove={(e) => {
                 if (e.buttons === 1 || e.pointerType === "mouse") {
-                  if (e.buttons === 1 || scrubIdx !== null) {
-                    updateScrubFromClientX(e.clientX);
-                  }
+                  updateScrubFromClientX(e.clientX);
                 }
               }}
               onPointerUp={() => setScrubIdx(null)}
               onPointerLeave={() => setScrubIdx(null)}
             >
               <defs>
-                <linearGradient id="weightPinkGrad" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id="weightPinkDesktop" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#F294C2" stopOpacity="0.34" />
                   <stop offset="85%" stopColor="#F294C2" stopOpacity="0.04" />
                   <stop offset="100%" stopColor="#F294C2" stopOpacity="0" />
@@ -261,18 +284,18 @@ export default function WoodOSWeightView({ entries, onBack, onAdd, onDelete }: P
                   x2="100"
                   y2={y}
                   stroke="rgba(255,255,255,0.06)"
-                  strokeWidth="0.6"
+                  strokeWidth="0.7"
                   vectorEffect="non-scaling-stroke"
                 />
               ))}
 
-              {areaPath && <path d={areaPath} fill="url(#weightPinkGrad)" />}
+              {areaPath && <path d={areaPath} fill="url(#weightPinkDesktop)" />}
               {linePath && (
                 <path
                   d={linePath}
                   fill="none"
                   stroke="#F294C2"
-                  strokeWidth="2"
+                  strokeWidth="2.2"
                   vectorEffect="non-scaling-stroke"
                 />
               )}
@@ -291,70 +314,73 @@ export default function WoodOSWeightView({ entries, onBack, onAdd, onDelete }: P
               )}
             </svg>
 
-            {/* Glowing Pink Scrubber Dot */}
             {scrubIdx !== null && points[scrubIdx] && (
               <div
-                className="pointer-events-none absolute w-3 h-3 rounded-full bg-[#F294C2] ring-2 ring-black shadow-[0_0_12px_#F294C2]"
+                className="pointer-events-none absolute w-3.5 h-3.5 rounded-full bg-[#F294C2] ring-2 ring-black shadow-[0_0_14px_#F294C2]"
                 style={{
-                  left: `calc(${points[scrubIdx].x}% - 6px)`,
-                  top: `calc(${points[scrubIdx].y}% - 6px)`,
+                  left: `calc(${points[scrubIdx].x}% - 7px)`,
+                  top: `calc(${points[scrubIdx].y}% - 7px)`,
                 }}
               />
             )}
           </div>
         </div>
 
-        <div className="mt-2.5 pl-10 flex justify-between text-[11px] font-medium tabular-nums text-[#8E8E93]">
+        <div className="mt-3 pl-12 flex justify-between text-[11px] font-medium tabular-nums text-[#8E8E93]">
           {xTicks.map((lbl, idx) => (
             <span key={idx}>{lbl}</span>
           ))}
         </div>
       </div>
 
-      {/* Time Range Pills */}
-      <div className="grid grid-cols-6 gap-2">
-        {RANGES.map((r) => (
-          <button
-            key={r}
-            type="button"
-            onClick={() => {
-              setScrubIdx(null);
-              setRange(r);
-            }}
-            className={`h-9 rounded-full text-xs font-semibold transition-colors ${
-              range === r ? "bg-[#2C2C30] text-white" : "bg-[#141416] text-[#8E8E93] hover:text-white"
-            }`}
-          >
-            {r}
-          </button>
-        ))}
-      </div>
-
-      {/* Entries List */}
-      <div className="space-y-3">
-        <h2 className="text-[19px] font-semibold tracking-[-0.02em]">Entries</h2>
-        <div className="space-y-2.5">
-          {sortedDesc.map((entry) => (
-            <div
-              key={entry.id}
-              className="group bg-[#141416] rounded-[20px] px-[18px] py-4 flex items-center justify-between"
-            >
-              <div>
-                <p className="text-base font-semibold tabular-nums">
-                  {entry.weight_lbs.toFixed(1)} lbs
-                </p>
-                <p className="text-xs text-[#8E8E93] mt-0.5">{formatLongDate(entry.date)}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onDelete(entry.id)}
-                className="opacity-40 group-hover:opacity-100 p-2 rounded-full text-[#8E8E93] hover:text-[#FF6B6B] transition-all"
-                aria-label="Delete weight entry"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+      {/* Bottom Desktop 2-Column Split: Stats + Entries */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+        <div className="space-y-3">
+          <div className="bg-[#141416] rounded-[20px] p-5">
+            <p className="text-xs text-[#8E8E93]">Total entries logged</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums">{sortedDesc.length}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-[#141416] rounded-[20px] p-5">
+              <p className="text-xs text-[#8E8E93]">All-time low</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-[#8EC65A]">
+                {lowestWeight.toFixed(1)}
+              </p>
             </div>
-          ))}
+            <div className="bg-[#141416] rounded-[20px] p-5">
+              <p className="text-xs text-[#8E8E93]">All-time high</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-[#F294C2]">
+                {highestWeight.toFixed(1)}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="lg:col-span-2 bg-[#141416] rounded-[22px] overflow-hidden divide-y divide-white/5">
+          <div className="px-5 py-3.5 text-sm font-semibold">Entries</div>
+          <div className="max-h-[420px] overflow-y-auto divide-y divide-white/5">
+            {sortedDesc.map((entry) => (
+              <div
+                key={entry.id}
+                className="group px-5 py-3.5 flex items-center justify-between hover:bg-white/[0.02]"
+              >
+                <div>
+                  <p className="text-sm font-semibold tabular-nums">
+                    {entry.weight_lbs.toFixed(1)} lbs
+                  </p>
+                  <p className="text-xs text-[#8E8E93]">{formatLongDate(entry.date)}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onDelete(entry.id)}
+                  className="opacity-30 group-hover:opacity-100 p-1.5 text-[#8E8E93] hover:text-[#FF6B6B]"
+                  aria-label="Delete weight entry"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>

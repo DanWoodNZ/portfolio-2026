@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  ArrowLeft,
   BedDouble,
   BookOpen,
   Calendar,
@@ -12,11 +11,13 @@ import {
   ChevronDown,
   Clock,
   Cloud,
+  Copy,
   CreditCard,
   Flame,
   LayoutDashboard,
   Lock,
   Moon,
+  MoreHorizontal,
   NotebookText,
   Plus,
   Receipt,
@@ -28,6 +29,7 @@ import {
   Upload,
   User,
   Wallet,
+  X,
 } from "lucide-react";
 import WoodOSPinGate, { WoodOSLogoSVG } from "./WoodOSPinGate";
 import WoodOSWeightView, { WebWeightEntry } from "./WoodOSWeightView";
@@ -181,6 +183,7 @@ export default function WoodOSClientRoot({
   // Notes dynamic morph-open state
   const [noteFilter, setNoteFilter] = useState<"all" | "work" | "life" | "fun">("all");
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [noteMenuOpen, setNoteMenuOpen] = useState(false);
 
   // Quick add state
   const [addingTask, setAddingTask] = useState(false);
@@ -1156,36 +1159,24 @@ export default function WoodOSClientRoot({
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.18 }}
-                    onClick={() => setSelectedNoteId(null)}
+                    onClick={() => {
+                      setNoteMenuOpen(false);
+                      setSelectedNoteId(null);
+                    }}
                     className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center sm:p-6"
                   >
                     <motion.div
                       layoutId={`woodos-note-${activeNote.id}`}
                       transition={{ type: "spring", stiffness: 360, damping: 32 }}
-                      onClick={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (noteMenuOpen) setNoteMenuOpen(false);
+                      }}
                       className="w-full h-[94dvh] sm:h-auto sm:max-h-[85vh] sm:max-w-2xl bg-[#141416] rounded-t-[28px] sm:rounded-[28px] p-6 sm:p-8 flex flex-col shadow-2xl overflow-hidden"
                     >
-                      {/* Top Bar: Back/Done + Category Pill + Delete */}
+                      {/* Top Bar: Category + Date on left | Ellipsis (...) + Close (X) on top right */}
                       <div className="flex items-center justify-between gap-3 mb-5">
                         <div className="flex items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedNoteId(null)}
-                            className="h-9 px-3.5 rounded-full bg-black/60 hover:bg-black/80 text-xs font-semibold text-white inline-flex items-center gap-1.5"
-                          >
-                            <ArrowLeft className="w-3.5 h-3.5" /> Done
-                          </button>
-
-                          <motion.span
-                            layoutId={`woodos-note-date-${activeNote.id}`}
-                            className="text-xs font-medium text-[#8E8E93] tabular-nums"
-                          >
-                            {activeNote.updated_at.slice(5, 10).replace("-", "/")}{" "}
-                            {activeNote.updated_at.slice(0, 4)}
-                          </motion.span>
-                        </div>
-
-                        <div className="flex items-center gap-2">
                           <motion.button
                             layoutId={`woodos-note-badge-${activeNote.id}`}
                             type="button"
@@ -1217,19 +1208,87 @@ export default function WoodOSClientRoot({
                             {activeNote.category}
                           </motion.button>
 
+                          <motion.span
+                            layoutId={`woodos-note-date-${activeNote.id}`}
+                            className="text-xs font-medium text-[#8E8E93] tabular-nums"
+                          >
+                            {activeNote.updated_at.slice(5, 10).replace("-", "/")}{" "}
+                            {activeNote.updated_at.slice(0, 4)}
+                          </motion.span>
+                        </div>
+
+                        <div className="flex items-center gap-2 relative">
+                          {/* Ellipsis Menu Button (Duplicate / Delete) */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setNoteMenuOpen((v) => !v);
+                            }}
+                            className="w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 text-white/80 hover:text-white flex items-center justify-center transition-colors"
+                            aria-label="Note options"
+                          >
+                            <MoreHorizontal className="w-4 h-4" />
+                          </button>
+
+                          {/* Close (X) Button in Top Right */}
                           <button
                             type="button"
                             onClick={() => {
-                              const id = activeNote.id;
-                              setNotes((p) => p.filter((x) => x.id !== id));
-                              pushSync({ entity: "note", action: "delete", id });
+                              setNoteMenuOpen(false);
                               setSelectedNoteId(null);
                             }}
-                            className="w-8 h-8 rounded-full bg-black/60 text-[#8E8E93] hover:text-[#FF6B6B] flex items-center justify-center"
-                            aria-label="Delete note"
+                            className="w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 text-white/80 hover:text-white flex items-center justify-center transition-colors"
+                            aria-label="Close note"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <X className="w-4 h-4" />
                           </button>
+
+                          {/* Ellipsis Dropdown Menu */}
+                          {noteMenuOpen && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="absolute right-11 top-11 z-20 w-44 rounded-2xl bg-[#1F1F23] p-1.5 shadow-2xl border border-white/[0.08]"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const dup: WebNote = {
+                                    id: `note-${Date.now()}`,
+                                    title: activeNote.title
+                                      ? `${activeNote.title} (Copy)`
+                                      : "Untitled note",
+                                    body: activeNote.body,
+                                    category: activeNote.category,
+                                    updated_at: new Date().toISOString(),
+                                  };
+                                  setNotes((p) => [dup, ...p]);
+                                  pushSync({ entity: "note", action: "upsert", item: dup });
+                                  setNoteMenuOpen(false);
+                                  setSelectedNoteId(dup.id);
+                                }}
+                                className="w-full px-3 h-9 rounded-xl text-left text-xs font-medium text-white hover:bg-white/[0.08] flex items-center gap-2.5 transition-colors"
+                              >
+                                <Copy className="w-3.5 h-3.5 text-[#8E8E93]" />
+                                Duplicate
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const id = activeNote.id;
+                                  setNotes((p) => p.filter((x) => x.id !== id));
+                                  pushSync({ entity: "note", action: "delete", id });
+                                  setNoteMenuOpen(false);
+                                  setSelectedNoteId(null);
+                                }}
+                                className="w-full px-3 h-9 rounded-xl text-left text-xs font-medium text-[#FF6B6B] hover:bg-[#FF6B6B]/15 flex items-center gap-2.5 transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Delete
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
 

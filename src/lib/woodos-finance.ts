@@ -2,12 +2,13 @@ export interface WoodFiRawTransaction {
   id: string;
   description: string;
   type: string;
-  date: string;
   amount: number;
+  date: string;
   is_recurring?: boolean;
   payment_method?: string;
   covered_by_expense?: boolean;
-  linked_debt_id?: string;
+  logo_url?: string | null;
+  linked_debt_id?: string | null;
   deleted?: boolean;
   created_at?: string;
 }
@@ -15,31 +16,35 @@ export interface WoodFiRawTransaction {
 export interface WoodFiRawDebt {
   id: string;
   name: string;
-  type: "Credit cards" | "Installments" | "Loans" | string;
+  type?: string;
   balance: number;
   starting_balance?: number;
-  total_amount?: number;
-  interest_rate?: number;
   minimum_payment?: number;
+  interest_rate?: number;
   credit_limit?: number;
+  total_amount?: number;
   total_installments?: number;
   installments_paid?: number;
+  card_image_url?: string | null;
   hide_from_net_worth?: boolean;
+  last_synced_at?: string | null;
   created_at?: string;
 }
 
 export interface WoodFiRawInvestment {
   id: string;
   name: string;
-  symbol?: string;
   type?: string;
   category?: string;
   asset_class?: string;
+  symbol?: string;
   current_value: number;
   cost_basis?: number;
-  monthly_contribution?: number;
-  monthly_percent_increase?: number;
+  monthly_contribution?: number | null;
+  monthly_percent_increase?: number | null;
+  logo_url?: string | null;
   hide_from_net_worth?: boolean;
+  last_synced_at?: string | null;
   created_at?: string;
 }
 
@@ -62,34 +67,262 @@ export const WOODFI_CATEGORY_COLORS: Record<string, string> = {
   Utilities: "#AE2D47",
   "Food & Dining": "#C2410C",
   Pets: "#BE185D",
+  income: "#34D399",
 };
+
+export const DEFAULT_CREDIT_CARD_APR = 24.99;
+
+export const KNOWN_CARD_APRS: Record<string, number> = {
+  "chase sapphire": 27.24,
+  amazon: 27.99,
+  apple: 24.24,
+  bilt: 25.49,
+  "chase freedom": 24.99,
+  robinhood: 24.99,
+  "robinhood gold": 24.99,
+};
+
+export function getStandardCardApr(cardName?: string | null): number {
+  if (!cardName) return DEFAULT_CREDIT_CARD_APR;
+  const lower = cardName.toLowerCase().trim();
+  for (const [key, apr] of Object.entries(KNOWN_CARD_APRS)) {
+    if (lower.includes(key)) return apr;
+  }
+  return DEFAULT_CREDIT_CARD_APR;
+}
+
+export function getDebtApr(debt: {
+  name?: string;
+  interest_rate?: number | null;
+  type?: string;
+}): number {
+  if (debt.type && debt.type !== "Credit cards") return 0;
+  if (
+    debt.interest_rate !== undefined &&
+    debt.interest_rate !== null &&
+    debt.interest_rate > 0
+  ) {
+    return debt.interest_rate <= 1
+      ? Number((debt.interest_rate * 100).toFixed(2))
+      : Number(debt.interest_rate);
+  }
+  return getStandardCardApr(debt.name);
+}
+
+export function calculateMonthlyInterest(balance: number, apr: number): number {
+  if (balance <= 0 || apr <= 0) return 0;
+  return Number(((balance * (apr / 100)) / 12).toFixed(2));
+}
+
+export function calculateInstallmentMonthlyPayment(debt: {
+  total_amount?: number | null;
+  total_installments?: number | null;
+  starting_balance?: number | null;
+  balance?: number | null;
+  minimum_payment?: number | null;
+}): number {
+  const total =
+    Number(debt.total_amount) ||
+    Number(debt.starting_balance) ||
+    Number(debt.balance) ||
+    0;
+  const totalInstallments = Number(debt.total_installments) || 0;
+  if (totalInstallments > 0 && total > 0) {
+    return Number((total / totalInstallments).toFixed(2));
+  }
+  return Number(debt.minimum_payment) || 0;
+}
+
+export function isInstallmentCompleted(debt: {
+  type?: string;
+  total_installments?: number | null;
+  installments_paid?: number | null;
+  balance?: number | null;
+}): boolean {
+  if (debt.type !== "Installments") return false;
+  const total = Number(debt.total_installments) || 0;
+  const paid = Number(debt.installments_paid) || 0;
+  if (total > 0 && paid >= total) return true;
+  if (debt.balance !== undefined && Number(debt.balance) <= 0 && paid > 0) return true;
+  return false;
+}
+
+function projectTransactionsForFuture(
+  transactions: WoodFiRawTransaction[],
+  debts: WoodFiRawDebt[],
+  projectedMonths: number
+): WoodFiRawTransaction[] {
+  if (projectedMonths <= 0) return transactions;
+
+  const projectedDebtMap = new Map<
+    string,
+    { isPaidOff: boolean; projectedBalance: number; projectedInterest: number; debtName: string }
+  >();
+
+  for (const d of debts) {
+    const baseBalance = Number(d.balance) || 0;
+    let isPaidOff = false;
+    let projectedBalance = baseBalance;
+    let projectedInterest = 0;
+
+    if (d.type === "Installments") {
+      const totalAmount = Number(d.total_amount) || Number(d.starting_balance) || baseBalance;
+      const totalInstallments = Number(d.total_installments) || 0;
+      const installmentsPaid = Number(d.installments_paid) || 0;
+      const monthlyPayment =
+        totalInstallments > 0
+          ? totalAmount / totalInstallments
+          : Number(d.minimum_payment) || 0;
+      const projectedPaid = installmentsPaid + projectedMonths;
+      projectedBalance = Math.max(0, totalAmount - projectedPaid * monthlyPayment);
+      if (
+        (totalInstallments > 0 && projectedPaid >= totalInstallments) ||
+        (projectedBalance <= 0 && projectedPaid > 0)
+      ) {
+        isPaidOff = true;
+      }
+    } else {
+      const payment = Number(d.minimum_payment) || 0;
+      if (payment > 0 && baseBalance > 0) {
+        projectedBalance = Math.max(0, baseBalance - payment * projectedMonths);
+        if (projectedBalance <= 0) isPaidOff = true;
+      } else if (baseBalance <= 0) {
+        isPaidOff = true;
+      }
+      if (d.type === "Credit cards" && !isPaidOff && projectedBalance > 0) {
+        const apr = getDebtApr(d);
+        projectedInterest = calculateMonthlyInterest(projectedBalance, apr);
+      }
+    }
+
+    projectedDebtMap.set(d.id, {
+      isPaidOff,
+      projectedBalance,
+      projectedInterest,
+      debtName: d.name,
+    });
+  }
+
+  const out: WoodFiRawTransaction[] = [];
+  for (const tx of transactions) {
+    const linkedId = tx.linked_debt_id;
+
+    if (typeof linkedId === "string" && linkedId.endsWith("_interest")) {
+      const debtId = linkedId.replace(/_interest$/, "");
+      const state = projectedDebtMap.get(debtId);
+      if (!state || state.isPaidOff || state.projectedInterest <= 0) continue;
+      out.push({ ...tx, amount: state.projectedInterest });
+      continue;
+    }
+
+    if (typeof tx.description === "string" && tx.description.startsWith("Interest: ")) {
+      const cardName = tx.description.replace(/^Interest:\s*/, "").toLowerCase();
+      let handled = false;
+      let drop = false;
+      let updatedAmt = tx.amount;
+      for (const state of projectedDebtMap.values()) {
+        if (state.debtName.toLowerCase() === cardName) {
+          handled = true;
+          if (state.isPaidOff || state.projectedInterest <= 0) {
+            drop = true;
+          } else {
+            updatedAmt = state.projectedInterest;
+          }
+          break;
+        }
+      }
+      if (drop) continue;
+      if (handled) {
+        out.push({ ...tx, amount: updatedAmt });
+        continue;
+      }
+    }
+
+    if (linkedId) {
+      const state = projectedDebtMap.get(linkedId);
+      if (state) {
+        if (state.isPaidOff) continue;
+        out.push(tx);
+        continue;
+      }
+    }
+
+    if (typeof tx.description === "string" && tx.description.startsWith("Debt Payment: ")) {
+      const debtName = tx.description.replace(/^Debt Payment:\s*/, "").toLowerCase();
+      let drop = false;
+      for (const state of projectedDebtMap.values()) {
+        if (state.debtName.toLowerCase() === debtName && state.isPaidOff) {
+          drop = true;
+          break;
+        }
+      }
+      if (drop) continue;
+    }
+
+    out.push(tx);
+  }
+  return out;
+}
 
 export function computeWoodFiDashboard(store: WoodFiRawStore, projectedMonths = 0) {
   const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth() + 1;
-  const startDate = `${year}-${String(month).padStart(2, "0")}-01`;
-  const nextMonth = month === 12 ? 1 : month + 1;
-  const nextYear = month === 12 ? year + 1 : year;
+  const baseYear = now.getFullYear();
+  const baseMonth = now.getMonth() + 1;
+
+  const targetDate = new Date(baseYear, baseMonth - 1 + projectedMonths, 1);
+  const targetYear = targetDate.getFullYear();
+  const targetMonth = targetDate.getMonth() + 1;
+  const startDate = `${targetYear}-${String(targetMonth).padStart(2, "0")}-01`;
+  const nextMonth = targetMonth === 12 ? 1 : targetMonth + 1;
+  const nextYear = targetMonth === 12 ? targetYear + 1 : targetYear;
   const endDate = `${nextYear}-${String(nextMonth).padStart(2, "0")}-01`;
 
-  const allTx = (store.transactions || []).filter((t) => !t.deleted);
-  const activeMonthTx = allTx.filter(
-    (t) => (t.is_recurring || (t.date >= startDate && t.date < endDate)) && !t.covered_by_expense
+  const rawDebts = store.debts || [];
+  const rawInvestments = store.investments || [];
+  const rawTransactions = store.transactions || [];
+
+  const nonDeletedBase = rawTransactions.filter((t) => !t.deleted);
+  const baseActiveTx = nonDeletedBase.filter(
+    (t) =>
+      (t.is_recurring ||
+        (t.date >= `${baseYear}-${String(baseMonth).padStart(2, "0")}-01` &&
+          t.date <
+            `${baseMonth === 12 ? baseYear + 1 : baseYear}-${String(
+              baseMonth === 12 ? 1 : baseMonth + 1
+            ).padStart(2, "0")}-01`)) &&
+      !t.covered_by_expense
   );
 
-  const monthlyIncome = activeMonthTx
+  // If current month has no dated non-recurring items, recurring items still apply
+  const projectedActivePool = projectTransactionsForFuture(
+    nonDeletedBase.filter(
+      (t) => t.is_recurring || (t.date >= startDate && t.date < endDate)
+    ),
+    rawDebts,
+    projectedMonths
+  );
+  const countedTx = projectedActivePool.filter((t) => !t.covered_by_expense);
+
+  const monthlyIncome = countedTx
     .filter((t) => t.type.toLowerCase() === "income")
     .reduce((sum, t) => sum + Number(t.amount || 0), 0);
 
-  const monthlyExpenses = activeMonthTx
+  const monthlyExpenses = countedTx
     .filter((t) => t.type.toLowerCase() !== "income")
     .reduce((sum, t) => sum + Number(t.amount || 0), 0);
 
   const monthlySurplus = monthlyIncome - monthlyExpenses;
 
+  const baseIncome = baseActiveTx
+    .filter((t) => t.type.toLowerCase() === "income")
+    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+  const baseExpenses = baseActiveTx
+    .filter((t) => t.type.toLowerCase() !== "income")
+    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+  const baseSurplus = baseIncome - baseExpenses;
+
   const catTotals: Record<string, number> = {};
-  for (const t of activeMonthTx) {
+  for (const t of countedTx) {
     if (t.type.toLowerCase() === "income") continue;
     const key = t.type || "Miscellaneous";
     catTotals[key] = (catTotals[key] || 0) + Number(t.amount || 0);
@@ -103,22 +336,20 @@ export function computeWoodFiDashboard(store: WoodFiRawStore, projectedMonths = 
     }))
     .sort((a, b) => b.amount - a.amount);
 
-  const debts = (store.debts || []).map((d) => {
+  const debts = rawDebts.map((d) => {
     const baseBalance = Number(d.balance || 0);
-    const startingBalance = Math.max(
-      Number(d.starting_balance || d.total_amount || baseBalance),
-      baseBalance
-    );
+    const totalAmount = Number(d.total_amount || d.starting_balance || baseBalance);
+    const startingBalance = Math.max(totalAmount, baseBalance);
+    const totalInstallments = Number(d.total_installments || 0);
+    const baseInstallmentsPaid = Number(d.installments_paid || 0);
     let minimumPayment = Number(d.minimum_payment || 0);
-    let monthsRemaining = minimumPayment > 0 ? Math.ceil(baseBalance / minimumPayment) : 0;
+    let baseMonthsRemaining =
+      minimumPayment > 0 && baseBalance > 0 ? Math.ceil(baseBalance / minimumPayment) : 0;
 
     if (d.type === "Installments") {
-      const total = Number(d.total_installments || 0);
-      const paid = Number(d.installments_paid || 0);
-      const totalAmt = Number(d.total_amount || d.starting_balance || baseBalance);
-      if (total > 0) {
-        minimumPayment = Number((totalAmt / total).toFixed(2));
-        monthsRemaining = Math.max(0, total - paid);
+      minimumPayment = calculateInstallmentMonthlyPayment(d);
+      if (totalInstallments > 0) {
+        baseMonthsRemaining = Math.max(0, totalInstallments - baseInstallmentsPaid);
       }
     }
 
@@ -126,21 +357,55 @@ export function computeWoodFiDashboard(store: WoodFiRawStore, projectedMonths = 
       projectedMonths > 0
         ? Math.max(0, baseBalance - minimumPayment * projectedMonths)
         : baseBalance;
+    const projectedInstallmentsPaid =
+      d.type === "Installments" && projectedMonths > 0
+        ? Math.min(totalInstallments || baseInstallmentsPaid + projectedMonths, baseInstallmentsPaid + projectedMonths)
+        : baseInstallmentsPaid;
+    const monthsRemaining = Math.max(0, baseMonthsRemaining - projectedMonths);
+    const apr = getDebtApr(d);
+    const monthlyInterest =
+      d.type === "Credit cards" ? calculateMonthlyInterest(projectedBalance, apr) : 0;
 
     return {
       id: String(d.id),
       name: String(d.name || "Debt"),
-      type: String(d.type || "Debt"),
+      type: String(d.type || "Miscellaneous"),
       balance: projectedBalance,
+      baseBalance,
       startingBalance,
+      totalAmount,
       minimumPayment,
-      interestRate: Number(d.interest_rate || 0),
-      monthsRemaining: Math.max(0, monthsRemaining - projectedMonths),
+      interestRate: apr,
+      monthlyInterest,
+      creditLimit: Number(d.credit_limit || 0),
+      totalInstallments,
+      installmentsPaid: projectedInstallmentsPaid,
+      baseInstallmentsPaid,
+      cardImageUrl: d.card_image_url || null,
       hideFromNetWorth: Boolean(d.hide_from_net_worth),
+      monthsRemaining,
+      baseMonthsRemaining,
+      isPaid: projectedMonths > 0 && projectedBalance <= 0 && baseBalance > 0,
+      lastSyncedAt: d.last_synced_at || null,
     };
   });
 
-  const investments = (store.investments || []).map((i) => {
+  // Accumulated surplus over projectedMonths (rolling in freed debt payments)
+  let projectedSurplusAccumulated = monthlySurplus;
+  if (projectedMonths > 0) {
+    projectedSurplusAccumulated = 0;
+    for (let m = 1; m <= projectedMonths; m++) {
+      let sThisMonth = baseSurplus;
+      for (const d of debts) {
+        if (d.baseBalance > 0 && d.minimumPayment > 0 && m > d.baseMonthsRemaining) {
+          sThisMonth += d.minimumPayment;
+        }
+      }
+      projectedSurplusAccumulated += sThisMonth;
+    }
+  }
+
+  const investments = rawInvestments.map((i) => {
     const baseVal = Number(i.current_value || 0);
     const contr = Number(i.monthly_contribution || 0);
     const pct = Number(i.monthly_percent_increase || 0);
@@ -155,25 +420,46 @@ export function computeWoodFiDashboard(store: WoodFiRawStore, projectedMonths = 
         val = baseVal + contr * projectedMonths;
       }
     }
+    const resolvedType = i.type || (i.asset_class === "Cash" ? "Liquid" : i.asset_class) || i.category || "Stocks";
     return {
       id: String(i.id),
       name: String(i.name || "Account"),
-      category: String(i.category || i.type || i.asset_class || "Investment"),
+      category: String(resolvedType),
+      type: String(resolvedType),
+      symbol: i.symbol || "",
       currentValue: val,
+      baseCurrentValue: baseVal,
       monthlyContribution: contr,
+      monthlyPercentIncrease: pct,
+      logoUrl: i.logo_url || null,
       hideFromNetWorth: Boolean(i.hide_from_net_worth),
+      lastSyncedAt: i.last_synced_at || null,
     };
   });
 
   const totalDebt = debts.reduce((s, d) => (d.hideFromNetWorth ? s : s + d.balance), 0);
-  const totalAssets = investments.reduce((s, i) => (i.hideFromNetWorth ? s : s + i.currentValue), 0);
-  const accumulatedSurplus = projectedMonths > 0 ? monthlySurplus * projectedMonths : 0;
-  const netWorth = totalAssets - totalDebt + accumulatedSurplus;
+  const totalAssets = investments.reduce(
+    (s, i) => (i.hideFromNetWorth ? s : s + i.currentValue),
+    0
+  );
+  const netWorth =
+    projectedMonths > 0
+      ? totalAssets - totalDebt + projectedSurplusAccumulated
+      : totalAssets - totalDebt;
 
-  const recentTransactions = allTx
+  // All transactions (including soft-deleted so UI can show Deleted Items + Put back)
+  const projectedAll = [
+    ...projectTransactionsForFuture(nonDeletedBase, rawDebts, projectedMonths),
+    ...rawTransactions.filter((t) => t.deleted),
+  ];
+
+  const recentTransactions = projectedAll
     .slice()
-    .sort((a, b) => (a.date < b.date ? 1 : -1))
-    .slice(0, 60)
+    .sort((a, b) => {
+      const dayA = new Date(`${a.date}T12:00:00`).getDate() || 0;
+      const dayB = new Date(`${b.date}T12:00:00`).getDate() || 0;
+      return dayA - dayB;
+    })
     .map((t) => ({
       id: String(t.id),
       description: String(t.description || "Transaction"),
@@ -181,6 +467,11 @@ export function computeWoodFiDashboard(store: WoodFiRawStore, projectedMonths = 
       amount: Number(t.amount || 0),
       date: String(t.date || ""),
       isRecurring: Boolean(t.is_recurring),
+      paymentMethod: String(t.payment_method || "N/A"),
+      coveredByExpense: Boolean(t.covered_by_expense),
+      logoUrl: t.logo_url || null,
+      linkedDebtId: t.linked_debt_id || null,
+      deleted: Boolean(t.deleted),
     }));
 
   return {
@@ -188,26 +479,15 @@ export function computeWoodFiDashboard(store: WoodFiRawStore, projectedMonths = 
     monthlyIncome,
     monthlyExpenses,
     monthlySurplus,
+    projectedSurplusAccumulated,
+    projectedMonths,
+    targetMonth,
+    targetYear,
     totalDebt,
     totalAssets,
     expenseCategories,
-    debts: debts.map((d) => ({
-      id: d.id,
-      name: d.name,
-      type: d.type,
-      balance: d.balance,
-      startingBalance: d.startingBalance,
-      minimumPayment: d.minimumPayment,
-      interestRate: d.interestRate,
-      monthsRemaining: d.monthsRemaining,
-    })),
-    investments: investments.map((i) => ({
-      id: i.id,
-      name: i.name,
-      category: i.category,
-      currentValue: i.currentValue,
-      monthlyContribution: i.monthlyContribution,
-    })),
+    debts,
+    investments,
     recentTransactions,
     raw: store,
     lastUpdated: now.toISOString(),
@@ -216,22 +496,61 @@ export function computeWoodFiDashboard(store: WoodFiRawStore, projectedMonths = 
 
 export const SAMPLE_WOODFI_STORE: WoodFiRawStore = {
   transactions: [
-    { id: "t1", description: "Paycheck Deposit", type: "income", amount: 5700, date: "2026-12-15", is_recurring: true },
-    { id: "t2", description: "Paycheck Deposit", type: "income", amount: 5700, date: "2026-12-01", is_recurring: true },
-    { id: "t3", description: "Mortgage & HOA", type: "Housing", amount: 2850, date: "2026-12-01", is_recurring: true },
-    { id: "t4", description: "Whole Foods Market", type: "Groceries", amount: 940, date: "2026-12-18", is_recurring: true },
-    { id: "t5", description: "Debt Payment: Auto Loan", type: "Debt", amount: 520, date: "2026-12-10", is_recurring: true },
-    { id: "t6", description: "Utilities & Fiber", type: "Utilities", amount: 390, date: "2026-12-05", is_recurring: true },
+    {
+      id: "t1",
+      description: "Paycheck Deposit",
+      type: "income",
+      amount: 5700,
+      date: "2026-12-15",
+      is_recurring: true,
+      logo_url: "/logos/shopify.png",
+      payment_method: "N/A",
+    },
+    {
+      id: "t2",
+      description: "Spotify",
+      type: "Entertainment",
+      amount: 18.99,
+      date: "2026-12-13",
+      is_recurring: true,
+      logo_url: "/logos/spotify.png",
+      payment_method: "Chase Sapphire",
+    },
+    {
+      id: "t3",
+      description: "Rent",
+      type: "Housing",
+      amount: 2850,
+      date: "2026-12-01",
+      is_recurring: true,
+      logo_url: "/logos/bilt-rent-logo.png",
+      payment_method: "Bilt",
+    },
   ],
   debts: [
-    { id: "d1", name: "Auto Loan", type: "Loans", balance: 18400, starting_balance: 26000, minimum_payment: 520, interest_rate: 4.9 },
-    { id: "d2", name: "Sapphire Reserve", type: "Credit cards", balance: 4200, starting_balance: 6500, minimum_payment: 450, interest_rate: 21.4 },
-    { id: "d3", name: "Home Improvement", type: "Installments", balance: 5800, starting_balance: 9600, minimum_payment: 450, total_installments: 24, installments_paid: 11 },
+    {
+      id: "d1",
+      name: "Chase Sapphire",
+      type: "Credit cards",
+      balance: 4200,
+      starting_balance: 6500,
+      minimum_payment: 450,
+      credit_limit: 15000,
+      interest_rate: 27.24,
+      card_image_url: "/credit-cards/chase-sapphire-credit.png",
+    },
   ],
   investments: [
-    { id: "i1", name: "401(k) Retirement", type: "Stocks", current_value: 96400, monthly_contribution: 1250, monthly_percent_increase: 0.6 },
-    { id: "i2", name: "Brokerage Index", type: "Stocks", current_value: 48250, monthly_contribution: 600, monthly_percent_increase: 0.6 },
-    { id: "i3", name: "High-Yield Savings", type: "Liquid", current_value: 26400, monthly_contribution: 400, monthly_percent_increase: 0.35 },
+    {
+      id: "i1",
+      name: "Empower 401(k)",
+      type: "ETFs",
+      symbol: "VOO",
+      current_value: 96400,
+      monthly_contribution: 1250,
+      monthly_percent_increase: 0.7,
+      logo_url: "/logos/empower.png",
+    },
   ],
   snapshots: [],
 };

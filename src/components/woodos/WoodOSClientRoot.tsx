@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
+  ArrowLeft,
   BedDouble,
   BookOpen,
   Calendar,
@@ -176,9 +178,9 @@ export default function WoodOSClientRoot({
     isLive: false,
   });
 
-  // Notes split-pane state
+  // Notes dynamic morph-open state
   const [noteFilter, setNoteFilter] = useState<"all" | "work" | "life" | "fun">("all");
-  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(DEFAULT_NOTES[0].id);
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
 
   // Quick add state
   const [addingTask, setAddingTask] = useState(false);
@@ -249,7 +251,6 @@ export default function WoodOSClientRoot({
       if (Array.isArray(data.weights) && data.weights.length) setWeights(data.weights);
       if (Array.isArray(data.notes) && data.notes.length) {
         setNotes(data.notes);
-        setSelectedNoteId((prev) => prev || data.notes[0]?.id || null);
       }
       if (Array.isArray(data.habits) && data.habits.length) {
         const todayIso = new Date().toISOString().slice(0, 10);
@@ -288,7 +289,6 @@ export default function WoodOSClientRoot({
           if (Array.isArray(data.weights) && data.weights.length) setWeights(data.weights);
           if (Array.isArray(data.notes) && data.notes.length) {
             setNotes(data.notes);
-            setSelectedNoteId((prev) => prev || data.notes[0]?.id || null);
           }
           if (Array.isArray(data.habits) && data.habits.length) {
             const todayIso = new Date().toISOString().slice(0, 10);
@@ -366,7 +366,7 @@ export default function WoodOSClientRoot({
 
   const filteredNotes =
     noteFilter === "all" ? notes : notes.filter((n) => n.category === noteFilter);
-  const activeNote = notes.find((n) => n.id === selectedNoteId) || filteredNotes[0] || null;
+  const activeNote = selectedNoteId ? notes.find((n) => n.id === selectedNoteId) || null : null;
   const completedHabits = habits.filter((h) => h.completed).length;
 
   const lockOS = async () => {
@@ -1035,7 +1035,7 @@ export default function WoodOSClientRoot({
             </div>
           )}
 
-          {/* ---------- NOTES (DESKTOP SPLIT-PANE) ---------- */}
+          {/* ---------- NOTES (DYNAMIC MORPH-OPEN EDITOR) ---------- */}
           {page === "notes" && (
             <div className="space-y-5">
               <div className="flex items-center justify-between">
@@ -1065,139 +1065,194 @@ export default function WoodOSClientRoot({
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                {/* Left Column: Filters + Note List */}
-                <div className="lg:col-span-4 space-y-3">
-                  <div className="flex flex-wrap gap-1.5">
-                    {(
-                      [
-                        { id: "all", label: "All", dot: null },
-                        { id: "work", label: "Work", dot: "#8EC65A" },
-                        { id: "life", label: "Life", dot: "#F2AD6E" },
-                        { id: "fun", label: "Fun", dot: "#F495D3" },
-                      ] as const
-                    ).map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setNoteFilter(f.id)}
-                        className={`px-3 h-8 rounded-full text-xs font-medium inline-flex items-center gap-1.5 ${
-                          noteFilter === f.id
-                            ? "bg-[#2C2C30] text-white"
-                            : "bg-[#141416] text-white/75"
-                        }`}
-                      >
-                        {f.dot && (
-                          <span
-                            className="w-1.5 h-1.5 rounded-full"
-                            style={{ backgroundColor: f.dot }}
-                          />
-                        )}
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
+              {/* Category Filter Pills */}
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: "all", label: "All", dot: null },
+                    { id: "work", label: "Work", dot: "#8EC65A" },
+                    { id: "life", label: "Life", dot: "#F2AD6E" },
+                    { id: "fun", label: "Fun", dot: "#F495D3" },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setNoteFilter(f.id)}
+                    className={`px-3.5 h-8 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                      noteFilter === f.id
+                        ? "bg-[#2C2C30] text-white"
+                        : "bg-[#141416] text-white/75 hover:bg-[#1B1B1F]"
+                    }`}
+                  >
+                    {f.dot && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full"
+                        style={{ backgroundColor: f.dot }}
+                      />
+                    )}
+                    {f.label}
+                  </button>
+                ))}
+              </div>
 
-                  <div className="space-y-2.5">
-                    {filteredNotes.map((n) => {
-                      const badgeColor =
-                        n.category === "work"
-                          ? "#8EC65A"
-                          : n.category === "life"
-                          ? "#F2AD6E"
-                          : "#F495D3";
-                      const isSel = activeNote?.id === n.id;
-                      return (
-                        <button
-                          key={n.id}
-                          type="button"
-                          onClick={() => setSelectedNoteId(n.id)}
-                          className={`w-full text-left rounded-[18px] px-4 py-3.5 flex items-center justify-between transition-colors ${
-                            isSel ? "bg-[#202024]" : "bg-[#141416] hover:bg-[#1A1A1E]"
-                          }`}
-                        >
-                          <div className="min-w-0 pr-2">
-                            <p className="text-[11px] font-medium text-[#8E8E93] tabular-nums">
-                              {n.updated_at.slice(5, 10).replace("-", "/")} {n.updated_at.slice(0, 4)}
-                            </p>
-                            <p className="text-base font-semibold truncate mt-0.5">
-                              {n.title || "Untitled note"}
-                            </p>
-                          </div>
-                          <span
-                            className="px-2.5 h-5 rounded-full text-[10.5px] font-semibold text-black flex items-center capitalize shrink-0"
-                            style={{ backgroundColor: badgeColor }}
+              {/* Responsive Note Cards Grid — tapping any card morphs it smoothly into the expanded editor */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {filteredNotes.map((n) => {
+                  const badgeColor =
+                    n.category === "work"
+                      ? "#8EC65A"
+                      : n.category === "life"
+                      ? "#F2AD6E"
+                      : "#F495D3";
+                  return (
+                    <motion.button
+                      key={n.id}
+                      layoutId={`woodos-note-${n.id}`}
+                      type="button"
+                      onClick={() => setSelectedNoteId(n.id)}
+                      transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                      className="w-full text-left rounded-[20px] px-5 py-4 bg-[#141416] hover:bg-[#1B1B1F] flex flex-col justify-between gap-3 transition-colors"
+                    >
+                      <div className="flex items-start justify-between gap-3 w-full">
+                        <div className="min-w-0">
+                          <motion.p
+                            layoutId={`woodos-note-date-${n.id}`}
+                            className="text-[11px] font-medium text-[#8E8E93] tabular-nums"
                           >
-                            {n.category}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Right Column: Spacious Editor */}
-                <div className="lg:col-span-8 bg-[#141416] rounded-[24px] p-6 min-h-[500px] flex flex-col">
-                  {activeNote ? (
-                    <>
-                      <div className="flex items-center justify-between gap-3 mb-4">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const order: ("fun" | "work" | "life")[] = ["fun", "work", "life"];
-                            const nextCat =
-                              order[(order.indexOf(activeNote.category) + 1) % order.length];
-                            const updated = {
-                              ...activeNote,
-                              category: nextCat,
-                              updated_at: new Date().toISOString(),
-                            };
-                            setNotes((p) => p.map((x) => (x.id === activeNote.id ? updated : x)));
-                            pushSync({ entity: "note", action: "upsert", item: updated });
-                          }}
-                          className="px-3 h-6 rounded-full text-xs font-semibold text-black capitalize"
-                          style={{
-                            backgroundColor:
-                              activeNote.category === "work"
-                                ? "#8EC65A"
-                                : activeNote.category === "life"
-                                ? "#F2AD6E"
-                                : "#F495D3",
-                          }}
+                            {n.updated_at.slice(5, 10).replace("-", "/")} {n.updated_at.slice(0, 4)}
+                          </motion.p>
+                          <motion.p
+                            layoutId={`woodos-note-title-${n.id}`}
+                            className="text-lg font-semibold truncate mt-1 text-white"
+                          >
+                            {n.title || "Untitled note"}
+                          </motion.p>
+                        </div>
+                        <motion.span
+                          layoutId={`woodos-note-badge-${n.id}`}
+                          className="px-2.5 h-5 rounded-full text-[10.5px] font-semibold text-black flex items-center capitalize shrink-0"
+                          style={{ backgroundColor: badgeColor }}
                         >
-                          {activeNote.category}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const id = activeNote.id;
-                            setNotes((p) => p.filter((x) => x.id !== id));
-                            pushSync({ entity: "note", action: "delete", id });
-                            setSelectedNoteId(null);
-                          }}
-                          className="w-8 h-8 rounded-full bg-black/50 text-[#8E8E93] hover:text-[#FF6B6B] flex items-center justify-center"
-                          aria-label="Delete note"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                          {n.category}
+                        </motion.span>
                       </div>
 
-                      <input
-                        type="text"
-                        value={activeNote.title}
-                        onChange={(e) => {
-                          const updated = {
-                            ...activeNote,
-                            title: e.target.value,
-                            updated_at: new Date().toISOString(),
-                          };
-                          setNotes((p) => p.map((x) => (x.id === activeNote.id ? updated : x)));
-                          pushSync({ entity: "note", action: "upsert", item: updated });
-                        }}
-                        placeholder="Untitled note"
-                        className="w-full bg-transparent text-3xl font-bold tracking-[-0.025em] outline-none mb-4"
-                      />
+                      {n.body.trim() && (
+                        <p className="text-xs text-[#8E8E93] line-clamp-2 leading-relaxed">
+                          {n.body}
+                        </p>
+                      )}
+                    </motion.button>
+                  );
+                })}
+              </div>
+
+              {/* Dynamic Expanded Note Editor (morphs from the tapped card) */}
+              <AnimatePresence>
+                {activeNote && (
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.18 }}
+                    onClick={() => setSelectedNoteId(null)}
+                    className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center sm:p-6"
+                  >
+                    <motion.div
+                      layoutId={`woodos-note-${activeNote.id}`}
+                      transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-full h-[94dvh] sm:h-auto sm:max-h-[85vh] sm:max-w-2xl bg-[#141416] rounded-t-[28px] sm:rounded-[28px] p-6 sm:p-8 flex flex-col shadow-2xl overflow-hidden"
+                    >
+                      {/* Top Bar: Back/Done + Category Pill + Delete */}
+                      <div className="flex items-center justify-between gap-3 mb-5">
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedNoteId(null)}
+                            className="h-9 px-3.5 rounded-full bg-black/60 hover:bg-black/80 text-xs font-semibold text-white inline-flex items-center gap-1.5"
+                          >
+                            <ArrowLeft className="w-3.5 h-3.5" /> Done
+                          </button>
+
+                          <motion.span
+                            layoutId={`woodos-note-date-${activeNote.id}`}
+                            className="text-xs font-medium text-[#8E8E93] tabular-nums"
+                          >
+                            {activeNote.updated_at.slice(5, 10).replace("-", "/")}{" "}
+                            {activeNote.updated_at.slice(0, 4)}
+                          </motion.span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <motion.button
+                            layoutId={`woodos-note-badge-${activeNote.id}`}
+                            type="button"
+                            onClick={() => {
+                              const order: ("fun" | "work" | "life")[] = ["fun", "work", "life"];
+                              const nextCat =
+                                order[(order.indexOf(activeNote.category) + 1) % order.length];
+                              const updated = {
+                                ...activeNote,
+                                category: nextCat,
+                                updated_at: new Date().toISOString(),
+                              };
+                              setNotes((p) =>
+                                p.map((x) => (x.id === activeNote.id ? updated : x))
+                              );
+                              pushSync({ entity: "note", action: "upsert", item: updated });
+                            }}
+                            className="px-3 h-7 rounded-full text-xs font-semibold text-black capitalize"
+                            style={{
+                              backgroundColor:
+                                activeNote.category === "work"
+                                  ? "#8EC65A"
+                                  : activeNote.category === "life"
+                                  ? "#F2AD6E"
+                                  : "#F495D3",
+                            }}
+                            title="Tap to cycle category"
+                          >
+                            {activeNote.category}
+                          </motion.button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const id = activeNote.id;
+                              setNotes((p) => p.filter((x) => x.id !== id));
+                              pushSync({ entity: "note", action: "delete", id });
+                              setSelectedNoteId(null);
+                            }}
+                            className="w-8 h-8 rounded-full bg-black/60 text-[#8E8E93] hover:text-[#FF6B6B] flex items-center justify-center"
+                            aria-label="Delete note"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <motion.div layoutId={`woodos-note-title-${activeNote.id}`}>
+                        <input
+                          type="text"
+                          value={activeNote.title}
+                          onChange={(e) => {
+                            const updated = {
+                              ...activeNote,
+                              title: e.target.value,
+                              updated_at: new Date().toISOString(),
+                            };
+                            setNotes((p) =>
+                              p.map((x) => (x.id === activeNote.id ? updated : x))
+                            );
+                            pushSync({ entity: "note", action: "upsert", item: updated });
+                          }}
+                          placeholder="Untitled note"
+                          autoFocus={!activeNote.title}
+                          className="w-full bg-transparent text-3xl font-bold tracking-[-0.025em] outline-none mb-4 text-white placeholder:text-[#6E6E73]"
+                        />
+                      </motion.div>
 
                       <textarea
                         value={activeNote.body}
@@ -1207,20 +1262,18 @@ export default function WoodOSClientRoot({
                             body: e.target.value,
                             updated_at: new Date().toISOString(),
                           };
-                          setNotes((p) => p.map((x) => (x.id === activeNote.id ? updated : x)));
+                          setNotes((p) =>
+                            p.map((x) => (x.id === activeNote.id ? updated : x))
+                          );
                           pushSync({ entity: "note", action: "upsert", item: updated });
                         }}
                         placeholder="Start typing..."
-                        className="w-full flex-1 bg-transparent text-[15px] leading-relaxed text-white/85 outline-none resize-none min-h-[360px]"
+                        className="w-full flex-1 bg-transparent text-[15.5px] leading-relaxed text-white/85 outline-none resize-none min-h-[340px]"
                       />
-                    </>
-                  ) : (
-                    <div className="flex-1 flex items-center justify-center text-sm text-[#8E8E93]">
-                      Select or create a note
-                    </div>
-                  )}
-                </div>
-              </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           )}
 

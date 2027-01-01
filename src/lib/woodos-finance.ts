@@ -55,19 +55,20 @@ export interface WoodFiRawStore {
   snapshots?: Record<string, unknown>[];
 }
 
+// Restrained, harmonious WoodOS palette (matches Schedule, Sleep, Weight, Books, Notes)
 export const WOODFI_CATEGORY_COLORS: Record<string, string> = {
-  Debt: "#FC8142",
-  Entertainment: "#805AB4",
-  Groceries: "#73A477",
-  Healthcare: "#E9B90D",
-  Housing: "#96EDE0",
-  Miscellaneous: "#888474",
-  Shopping: "#5272CD",
-  Transportation: "#F4DBD3",
-  Utilities: "#AE2D47",
-  "Food & Dining": "#C2410C",
-  Pets: "#BE185D",
-  income: "#34D399",
+  Housing: "#5AD6C9",        // WoodOS Teal
+  Debt: "#F0A663",           // WoodOS Amber
+  Groceries: "#8EC65A",      // WoodOS Sage
+  Shopping: "#B594F5",       // WoodOS Lavender
+  Entertainment: "#F294C2",  // WoodOS Pink
+  "Food & Dining": "#E56B6F",// Soft Coral
+  Transportation: "#7AA7F7", // Soft Calendar Blue
+  Utilities: "#D4B86A",      // Soft Warm Gold
+  Healthcare: "#8AD4B5",     // Soft Mint
+  Pets: "#D89BE8",           // Soft Orchid
+  Miscellaneous: "#7A7A82",  // Muted Slate
+  income: "#8EC65A",         // WoodOS Sage
 };
 
 export const DEFAULT_CREDIT_CARD_APR = 24.99;

@@ -479,7 +479,7 @@ export default function WoodOSClientRoot({
               onClick={() => setFinancesOpen((o) => !o)}
               className="w-full px-3 flex items-center justify-between text-[10px] font-semibold tracking-[0.08em] text-[#6E6E73] uppercase mb-1 hover:text-white transition-colors"
             >
-              <span>WoodFinancial</span>
+              <span>Finances</span>
               <ChevronDown
                 className={`w-3.5 h-3.5 transition-transform ${
                   financesOpen ? "rotate-0" : "-rotate-90"
@@ -491,10 +491,10 @@ export default function WoodOSClientRoot({
               <div className="space-y-1">
                 {(
                   [
-                    { id: "dashboard", label: "Dashboard", Icon: LayoutDashboard },
-                    { id: "transactions", label: "Transactions", Icon: Receipt },
+                    { id: "dashboard", label: "Overview", Icon: LayoutDashboard },
+                    { id: "transactions", label: "Activity", Icon: Receipt },
                     { id: "debt", label: "Debt", Icon: CreditCard },
-                    { id: "investments", label: "Investments", Icon: TrendingUp },
+                    { id: "investments", label: "Assets", Icon: TrendingUp },
                   ] as const
                 ).map(({ id, label, Icon }) => (
                   <button

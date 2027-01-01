@@ -1,13 +1,15 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { ArrowUpRight, BookOpen, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Bookmark, BookOpen, Check, MoreHorizontal, Plus, Search, Trash2, X } from "lucide-react";
 
 export interface WebBookItem {
   id: string;
   title: string;
   author: string;
   published_year: string;
+  publisher?: string;
+  page_count?: string;
   genres: string[];
   synopsis: string;
   cover_url: string;
@@ -64,24 +66,39 @@ export default function WoodOSBooksView({
   const [shelfFilter, setShelfFilter] = useState<"all" | "tbr" | "finished">("all");
   const [query, setQuery] = useState("");
   const [selectedBook, setSelectedBook] = useState<WebBookItem | null>(null);
+  const [detailMenuOpen, setDetailMenuOpen] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [urlInput, setUrlInput] = useState("");
   const [targetShelf, setTargetShelf] = useState<"tbr" | "finished">("tbr");
   const [resolving, setResolving] = useState(false);
   const [resolveErr, setResolveErr] = useState("");
 
-  const tbr = useMemo(() => books.filter((b) => b.shelf === "tbr"), [books]);
-  const finished = useMemo(() => books.filter((b) => b.shelf === "finished"), [books]);
+  const sortedBooks = useMemo(
+    () =>
+      [...books].sort((a, b) =>
+        a.title
+          .trim()
+          .replace(/^["']/, "")
+          .localeCompare(b.title.trim().replace(/^["']/, ""), undefined, {
+            sensitivity: "base",
+            numeric: true,
+          })
+      ),
+    [books]
+  );
+
+  const tbr = useMemo(() => sortedBooks.filter((b) => b.shelf === "tbr"), [sortedBooks]);
+  const finished = useMemo(() => sortedBooks.filter((b) => b.shelf === "finished"), [sortedBooks]);
 
   const filtered = useMemo(() => {
     const base =
-      shelfFilter === "all" ? books : shelfFilter === "tbr" ? tbr : finished;
+      shelfFilter === "all" ? sortedBooks : shelfFilter === "tbr" ? tbr : finished;
     if (!query.trim()) return base;
     const q = query.toLowerCase();
     return base.filter(
       (b) => b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q)
     );
-  }, [books, tbr, finished, shelfFilter, query]);
+  }, [sortedBooks, tbr, finished, shelfFilter, query]);
 
   const handleResolveAdd = async () => {
     if (!urlInput.trim() || resolving) return;
@@ -253,32 +270,82 @@ export default function WoodOSBooksView({
       {liveSelected && (
         <div
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
-          onClick={() => setSelectedBook(null)}
+          onClick={() => {
+            setDetailMenuOpen(false);
+            setSelectedBook(null);
+          }}
         >
           <div
-            className="bg-[#111113] rounded-[28px] max-w-lg w-full p-6 sm:p-8 relative max-h-[90dvh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
+            className="bg-[#141416] rounded-[28px] max-w-lg w-full p-6 sm:p-8 relative max-h-[90dvh] overflow-y-auto"
+            onClick={(e) => {
+              e.stopPropagation();
+              setDetailMenuOpen(false);
+            }}
           >
-            <div className="flex items-center justify-between mb-4">
+            {/* Top-Right Ellipsis Overflow + Close */}
+            <div className="flex items-center justify-end gap-2 mb-4 relative">
               <button
                 type="button"
-                onClick={() => {
-                  onDeleteBook(liveSelected.id);
-                  setSelectedBook(null);
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDetailMenuOpen((o) => !o);
                 }}
-                className="w-9 h-9 rounded-full bg-[#1C1C1F] text-[#FF6B6B] flex items-center justify-center"
-                aria-label="Delete book"
+                className="w-9 h-9 rounded-full bg-[#1F1F23] text-white/80 hover:text-white flex items-center justify-center"
+                aria-label="Book options"
               >
-                <Trash2 className="w-4 h-4" />
+                <MoreHorizontal className="w-4 h-4" />
               </button>
               <button
                 type="button"
-                onClick={() => setSelectedBook(null)}
-                className="w-9 h-9 rounded-full bg-[#1C1C1F] text-white flex items-center justify-center"
+                onClick={() => {
+                  setDetailMenuOpen(false);
+                  setSelectedBook(null);
+                }}
+                className="w-9 h-9 rounded-full bg-[#1F1F23] text-white flex items-center justify-center"
                 aria-label="Close detail"
               >
                 <X className="w-4 h-4" />
               </button>
+
+              {detailMenuOpen && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute right-11 top-11 z-20 w-48 rounded-2xl bg-[#1F1F23] p-1.5 shadow-2xl border border-white/[0.08]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onToggleShelf(liveSelected.id);
+                      setDetailMenuOpen(false);
+                    }}
+                    className="w-full px-3 h-9 rounded-xl text-left text-xs font-medium text-white hover:bg-white/[0.08] flex items-center gap-2.5"
+                  >
+                    {liveSelected.shelf === "finished" ? (
+                      <>
+                        <Bookmark className="w-3.5 h-3.5 text-[#8E8E93]" />
+                        Move to To be read
+                      </>
+                    ) : (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[#8EC65A]" />
+                        Mark as read
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDeleteBook(liveSelected.id);
+                      setDetailMenuOpen(false);
+                      setSelectedBook(null);
+                    }}
+                    className="w-full px-3 h-9 rounded-xl text-left text-xs font-medium text-[#FF6B6B] hover:bg-[#FF6B6B]/15 flex items-center gap-2.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete book
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-col items-center text-center">
@@ -304,44 +371,77 @@ export default function WoodOSBooksView({
               </h2>
               <p className="mt-1 text-sm text-[#8E8E93]">{liveSelected.author}</p>
 
-              <div className="mt-3 flex flex-wrap justify-center gap-2">
-                {liveSelected.published_year && (
-                  <span className="px-2.5 py-1 rounded-md bg-[#1C1C1F] text-xs text-white/80">
-                    {liveSelected.published_year}
-                  </span>
-                )}
-                {liveSelected.genres.map((g) => (
-                  <span
-                    key={g}
-                    className="px-2.5 py-1 rounded-md bg-[#1C1C1F] text-xs text-white/80"
-                  >
-                    {g}
-                  </span>
-                ))}
+              {/* Genre Pills */}
+              {liveSelected.genres.filter((g) => !["tbr", "finished", "read", "to-read"].includes(g.toLowerCase())).length > 0 && (
+                <div className="mt-3 flex flex-wrap justify-center gap-2">
+                  {liveSelected.genres
+                    .filter((g) => !["tbr", "finished", "read", "to-read"].includes(g.toLowerCase()))
+                    .map((g) => (
+                      <span
+                        key={g}
+                        className="px-2.5 py-1 rounded-md bg-[#1C1C20] text-xs text-white/80"
+                      >
+                        {g}
+                      </span>
+                    ))}
+                </div>
+              )}
+
+              {/* Natural Metadata Bar (Published · Publisher · Pages) */}
+              {(liveSelected.published_year || liveSelected.publisher || liveSelected.page_count) && (
+                <div className="mt-4 w-full grid grid-cols-3 divide-x divide-white/[0.06] bg-[#1B1B1F] rounded-2xl py-3 px-2">
+                  <div className="px-2">
+                    <p className="text-[10.5px] text-[#8E8E93]">Published</p>
+                    <p className="text-xs font-semibold mt-0.5 truncate">
+                      {liveSelected.published_year || "—"}
+                    </p>
+                  </div>
+                  <div className="px-2">
+                    <p className="text-[10.5px] text-[#8E8E93]">Publisher</p>
+                    <p className="text-xs font-semibold mt-0.5 truncate">
+                      {liveSelected.publisher || "—"}
+                    </p>
+                  </div>
+                  <div className="px-2">
+                    <p className="text-[10.5px] text-[#8E8E93]">Length</p>
+                    <p className="text-xs font-semibold mt-0.5 truncate">
+                      {liveSelected.page_count ? `${liveSelected.page_count} pp` : "—"}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Primary Action for TBR Books Only */}
+              {liveSelected.shelf === "tbr" && (
+                <button
+                  type="button"
+                  onClick={() => onToggleShelf(liveSelected.id)}
+                  className="mt-5 w-full h-11 rounded-full bg-white text-black font-semibold text-sm flex items-center justify-center gap-2"
+                >
+                  <Check className="w-4 h-4" /> Mark as read
+                </button>
+              )}
+
+              <div className="mt-5 text-left w-full space-y-1.5">
+                <p className="text-xs font-semibold text-[#8E8E93]">About</p>
+                <p className="text-sm leading-relaxed text-white/80">
+                  {liveSelected.synopsis}
+                </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => onToggleShelf(liveSelected.id)}
-                className="mt-4 px-4 py-1.5 rounded-full bg-[#1C1C1F] hover:bg-[#2A2A2E] text-xs font-semibold text-white"
-              >
-                {liveSelected.shelf === "finished"
-                  ? "Finished ✓ · Move to TBR"
-                  : "To be read · Mark as finished"}
-              </button>
-
-              <p className="mt-5 text-left text-sm leading-relaxed text-white/80 w-full">
-                {liveSelected.synopsis}
-              </p>
-
+              {/* Demoted Goodreads Section at bottom */}
               {liveSelected.goodreads_url && (
                 <a
                   href={liveSelected.goodreads_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-6 w-full h-12 rounded-full bg-white text-black font-semibold text-sm flex items-center justify-center gap-1.5"
+                  className="mt-6 w-full px-4 py-3.5 rounded-2xl bg-[#1B1B1F] hover:bg-[#232328] flex items-center justify-between text-left transition-colors"
                 >
-                  View on Goodreads <ArrowUpRight className="w-4 h-4" />
+                  <div>
+                    <p className="text-sm font-semibold text-white">View on Goodreads</p>
+                    <p className="text-xs text-[#8E8E93]">Community reviews & editions</p>
+                  </div>
+                  <ArrowUpRight className="w-4 h-4 text-[#8E8E93]" />
                 </a>
               )}
             </div>

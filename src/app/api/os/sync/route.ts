@@ -54,34 +54,100 @@ export async function GET(request: NextRequest) {
         supabaseSynced = true;
 
         // Auto-seed real Goodreads books on first Supabase connection if empty,
-        // and auto-backfill any missing/broken ISBN covers from verified seedBooks
-        if (bRes.data && bRes.data.length === 0 && Array.isArray(seedBooks) && seedBooks.length > 0) {
-          await sb.from("os_books").upsert(seedBooks);
+        // and auto-backfill verified covers, real synopses, genres & years from seedBooks
+        type SeedBookEntry = {
+          id: string;
+          title: string;
+          author: string;
+          published_year: string;
+          publisher?: string;
+          page_count?: string;
+          genres: string[];
+          synopsis: string;
+          cover_url: string;
+          goodreads_url: string;
+          shelf: string;
+        };
+        const seedList = seedBooks as SeedBookEntry[];
+        const toDbBookRow = (b: Record<string, unknown>) => ({
+          id: b.id,
+          title: b.title,
+          author: b.author,
+          published_year: b.published_year,
+          genres: b.genres,
+          synopsis: b.synopsis,
+          cover_url: b.cover_url,
+          goodreads_url: b.goodreads_url,
+          shelf: b.shelf,
+        });
+
+        if (bRes.data && bRes.data.length === 0 && seedList.length > 0) {
+          await sb.from("os_books").upsert(seedList.map((s) => toDbBookRow(s as unknown as Record<string, unknown>)));
           books = seedBooks;
         } else if (bRes.data && bRes.data.length > 0) {
-          const seedList = seedBooks as Array<{ id: string; title: string; cover_url: string }>;
-          const seedById = new Map(seedList.map((s) => [s.id, s.cover_url]));
+          const seedById = new Map(seedList.map((s) => [s.id, s]));
           const seedByTitle = new Map(
-            seedList.map((s) => [s.title.trim().toLowerCase(), s.cover_url])
+            seedList.map((s) => [s.title.trim().toLowerCase(), s])
           );
           const toBackfill: Record<string, unknown>[] = [];
           const healed = bRes.data.map((row: Record<string, unknown>) => {
-            const currentCover = String(row.cover_url || "").trim();
             const rowId = String(row.id || "");
             const rowTitle = String(row.title || "").trim().toLowerCase();
-            const verifiedCover = seedById.get(rowId) || seedByTitle.get(rowTitle) || "";
-            const isBrokenOrMissing =
+            const seed = seedById.get(rowId) || seedByTitle.get(rowTitle);
+            if (!seed) return row;
+
+            const currentCover = String(row.cover_url || "").trim();
+            const currentSyn = String(row.synopsis || "").trim();
+            const currentSynLower = currentSyn.toLowerCase();
+            const currentGenres = Array.isArray(row.genres) ? (row.genres as string[]) : [];
+            const currentYear = String(row.published_year || "").trim();
+
+            let changed = false;
+            const nextDbRow: Record<string, unknown> = { ...row };
+
+            const isBrokenCover =
               !currentCover ||
               currentCover.includes("goodreads_wide") ||
               (currentCover.includes("covers.openlibrary.org/b/isbn/") &&
-                verifiedCover &&
-                verifiedCover !== currentCover);
-            if (isBrokenOrMissing && verifiedCover) {
-              const updated = { ...row, cover_url: verifiedCover };
-              toBackfill.push(updated);
-              return updated;
+                seed.cover_url &&
+                seed.cover_url !== currentCover);
+            if (isBrokenCover && seed.cover_url) {
+              nextDbRow.cover_url = seed.cover_url;
+              changed = true;
             }
-            return row;
+
+            if (
+              seed.synopsis &&
+              (!currentSyn ||
+                currentSynLower.startsWith("from your goodreads") ||
+                currentSynLower.startsWith("imported from your goodreads"))
+            ) {
+              nextDbRow.synopsis = seed.synopsis;
+              changed = true;
+            }
+
+            const placeholderGenres =
+              currentGenres.length === 0 ||
+              currentGenres.every((g) => ["tbr", "finished", "read", "to-read"].includes(String(g).toLowerCase()));
+            if (placeholderGenres && seed.genres.length > 0) {
+              nextDbRow.genres = seed.genres;
+              changed = true;
+            }
+
+            if (!currentYear && seed.published_year) {
+              nextDbRow.published_year = seed.published_year;
+              changed = true;
+            }
+
+            if (changed) {
+              toBackfill.push(toDbBookRow(nextDbRow));
+            }
+
+            return {
+              ...nextDbRow,
+              publisher: seed.publisher || "",
+              page_count: seed.page_count || "",
+            };
           });
           if (toBackfill.length > 0) {
             await sb.from("os_books").upsert(toBackfill);

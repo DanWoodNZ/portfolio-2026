@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Plus, Trash2 } from "lucide-react";
 
 export interface WebWeightEntry {
   id: string;
@@ -43,6 +43,14 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
   const [range, setRange] = useState<RangeKey>("3M");
   const [scrubIdx, setScrubIdx] = useState<number | null>(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [baselineId, setBaselineId] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      return window.localStorage.getItem("woodOS.weightBaselineId") || "";
+    } catch {
+      return "";
+    }
+  });
   const [draftWeight, setDraftWeight] = useState(() =>
     entries[0] ? entries[0].weight_lbs.toFixed(1) : "248.4"
   );
@@ -126,6 +134,41 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
     () => (sortedDesc.length ? Math.max(...sortedDesc.map((e) => e.weight_lbs)) : 0),
     [sortedDesc]
   );
+
+  const baselineEntry = useMemo(() => {
+    if (baselineId) {
+      const match = sortedDesc.find((e) => e.id === baselineId);
+      if (match) return match;
+    }
+    return sortedDesc[sortedDesc.length - 1] || null;
+  }, [sortedDesc, baselineId]);
+
+  const progressSinceBaseline = useMemo(() => {
+    if (!baselineEntry || !activeEntry) return null;
+    const delta = activeEntry.weight_lbs - baselineEntry.weight_lbs;
+    const pct = baselineEntry.weight_lbs > 0 ? Math.abs(delta / baselineEntry.weight_lbs) * 100 : 0;
+    const d1 = new Date(baselineEntry.date + "T12:00:00").getTime();
+    const d2 = new Date(activeEntry.date + "T12:00:00").getTime();
+    const days = Math.round(Math.abs(d2 - d1) / (1000 * 60 * 60 * 24));
+    const span =
+      days === 0
+        ? ""
+        : days < 14
+          ? `${days}d`
+          : days < 60
+            ? `${Math.floor(days / 7)}w`
+            : `${Math.max(1, Math.round(days / 30.4))} mo`;
+    return { delta, pct, span, isLoss: delta <= 0 };
+  }, [baselineEntry, activeEntry]);
+
+  const handleSelectBaseline = (id: string) => {
+    setBaselineId(id);
+    try {
+      window.localStorage.setItem("woodOS.weightBaselineId", id);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const updateScrubFromClientX = (clientX: number) => {
     const svg = svgRef.current;
@@ -333,9 +376,68 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
         </div>
       </div>
 
-      {/* Bottom Desktop 2-Column Split: Stats + Entries */}
+      {/* Bottom Desktop 2-Column Split: Weight Lost Since Entry + Stats | Entries */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
         <div className="space-y-3">
+          {baselineEntry && activeEntry && progressSinceBaseline && (
+            <div className="bg-[#141416] rounded-[22px] p-5 space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-[#8E8E93]">
+                  {Math.abs(progressSinceBaseline.delta) < 0.05
+                    ? "No change"
+                    : progressSinceBaseline.isLoss
+                      ? "Weight lost"
+                      : "Weight gained"}
+                </p>
+                <div className="relative">
+                  <select
+                    aria-label="Start entry for weight loss calculation"
+                    value={baselineEntry.id}
+                    onChange={(e) => handleSelectBaseline(e.target.value)}
+                    className="appearance-none bg-white/[0.06] hover:bg-white/[0.1] rounded-full pl-3 pr-7 h-7 text-[11.5px] font-semibold text-white outline-none cursor-pointer"
+                  >
+                    {sortedDesc.map((e) => (
+                      <option key={e.id} value={e.id} className="bg-[#1A1A1E] text-white">
+                        Since {formatShortDate(e.date)} ({e.weight_lbs.toFixed(1)} lbs)
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-3 h-3 text-[#8E8E93] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+                </div>
+              </div>
+
+              <div className="flex items-baseline gap-2.5 tabular-nums">
+                <p
+                  className={`text-3xl font-bold tracking-[-0.03em] ${
+                    progressSinceBaseline.isLoss ? "text-[#8EC65A]" : "text-[#F294C2]"
+                  }`}
+                >
+                  {Math.abs(progressSinceBaseline.delta) < 0.05
+                    ? "0.0 lbs"
+                    : progressSinceBaseline.isLoss
+                      ? `-${Math.abs(progressSinceBaseline.delta).toFixed(1)} lbs`
+                      : `+${progressSinceBaseline.delta.toFixed(1)} lbs`}
+                </p>
+                {progressSinceBaseline.pct >= 0.1 && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                      progressSinceBaseline.isLoss
+                        ? "bg-[#8EC65A]/15 text-[#8EC65A]"
+                        : "bg-[#F294C2]/15 text-[#F294C2]"
+                    }`}
+                  >
+                    {progressSinceBaseline.pct.toFixed(1)}%
+                  </span>
+                )}
+              </div>
+
+              <p className="text-xs text-[#8E8E93] tabular-nums">
+                {baselineEntry.weight_lbs.toFixed(1)} → {activeEntry.weight_lbs.toFixed(1)} lbs
+                {progressSinceBaseline.span ? ` · ${progressSinceBaseline.span}` : ""}
+              </p>
+            </div>
+          )}
+
           <div className="bg-[#141416] rounded-[20px] p-5">
             <p className="text-xs text-[#8E8E93]">Total entries logged</p>
             <p className="mt-1 text-2xl font-bold tabular-nums">{sortedDesc.length}</p>

@@ -53,12 +53,40 @@ export async function GET(request: NextRequest) {
       } else {
         supabaseSynced = true;
 
-        // Auto-seed real Goodreads books on first Supabase connection if empty
+        // Auto-seed real Goodreads books on first Supabase connection if empty,
+        // and auto-backfill any missing/broken ISBN covers from verified seedBooks
         if (bRes.data && bRes.data.length === 0 && Array.isArray(seedBooks) && seedBooks.length > 0) {
           await sb.from("os_books").upsert(seedBooks);
           books = seedBooks;
         } else if (bRes.data && bRes.data.length > 0) {
-          books = bRes.data;
+          const seedList = seedBooks as Array<{ id: string; title: string; cover_url: string }>;
+          const seedById = new Map(seedList.map((s) => [s.id, s.cover_url]));
+          const seedByTitle = new Map(
+            seedList.map((s) => [s.title.trim().toLowerCase(), s.cover_url])
+          );
+          const toBackfill: Record<string, unknown>[] = [];
+          const healed = bRes.data.map((row: Record<string, unknown>) => {
+            const currentCover = String(row.cover_url || "").trim();
+            const rowId = String(row.id || "");
+            const rowTitle = String(row.title || "").trim().toLowerCase();
+            const verifiedCover = seedById.get(rowId) || seedByTitle.get(rowTitle) || "";
+            const isBrokenOrMissing =
+              !currentCover ||
+              currentCover.includes("goodreads_wide") ||
+              (currentCover.includes("covers.openlibrary.org/b/isbn/") &&
+                verifiedCover &&
+                verifiedCover !== currentCover);
+            if (isBrokenOrMissing && verifiedCover) {
+              const updated = { ...row, cover_url: verifiedCover };
+              toBackfill.push(updated);
+              return updated;
+            }
+            return row;
+          });
+          if (toBackfill.length > 0) {
+            await sb.from("os_books").upsert(toBackfill);
+          }
+          books = healed;
         }
 
         // Auto-seed real MyFitnessPal weight logs on first Supabase connection if empty

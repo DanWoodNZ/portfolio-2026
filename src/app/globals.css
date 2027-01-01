@@ -59,6 +59,151 @@ body:has([data-woodos-app]) > header {
   display: none !important;
 }
 
+/* Soft Warm Off-White Flat Light Mode for WoodOS Web Portal */
+body:has([data-woodos-theme="light"]) {
+  background: #F5F4F0 !important;
+  color: #141416 !important;
+}
+
+[data-woodos-theme="light"] {
+  background-color: #F5F4F0 !important;
+  color: #141416 !important;
+}
+
+[data-woodos-theme="light"] aside {
+  background-color: #EFEEE9 !important;
+  border-color: rgba(20, 20, 22, 0.08) !important;
+}
+
+[data-woodos-theme="light"] nav[aria-label="Mobile navigation"] {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  box-shadow: 0 10px 30px rgba(20, 20, 22, 0.12) !important;
+}
+
+[data-woodos-theme="light"] .bg-\[\#141416\],
+[data-woodos-theme="light"] .bg-\[\#151517\],
+[data-woodos-theme="light"] .bg-\[\#121214\] {
+  background-color: #FFFFFF !important;
+}
+
+[data-woodos-theme="light"] .bg-\[\#1B1B1F\],
+[data-woodos-theme="light"] .bg-\[\#1C1C20\],
+[data-woodos-theme="light"] .bg-\[\#1F1F23\],
+[data-woodos-theme="light"] .bg-\[\#1E1E22\],
+[data-woodos-theme="light"] .bg-\[\#0E0E10\] {
+  background-color: #EAE8E1 !important;
+}
+
+[data-woodos-theme="light"] .hover\:bg-\[\#1B1B1F\]:hover,
+[data-woodos-theme="light"] .hover\:bg-\[\#1C1C20\]:hover,
+[data-woodos-theme="light"] .hover\:bg-\[\#1E1E22\]:hover,
+[data-woodos-theme="light"] .hover\:bg-white\/\[0\.04\]:hover,
+[data-woodos-theme="light"] .hover\:bg-white\/\[0\.08\]:hover,
+[data-woodos-theme="light"] .hover\:bg-white\/\[0\.14\]:hover {
+  background-color: rgba(20, 20, 22, 0.06) !important;
+}
+
+[data-woodos-theme="light"] .bg-\[\#2C2C30\],
+[data-woodos-theme="light"] .bg-\[\#2A2A2E\] {
+  background-color: #141416 !important;
+  color: #FFFFFF !important;
+}
+
+[data-woodos-theme="light"] .bg-white {
+  background-color: #141416 !important;
+  color: #FFFFFF !important;
+}
+
+[data-woodos-theme="light"] .bg-white.text-black {
+  color: #FFFFFF !important;
+}
+
+[data-woodos-theme="light"] .bg-white\/\[0\.06\],
+[data-woodos-theme="light"] .bg-white\/\[0\.07\],
+[data-woodos-theme="light"] .bg-white\/\[0\.08\],
+[data-woodos-theme="light"] .bg-white\/10 {
+  background-color: rgba(20, 20, 22, 0.06) !important;
+}
+
+[data-woodos-theme="light"] .text-white {
+  color: #141416 !important;
+}
+
+[data-woodos-theme="light"] .bg-\[\#2C2C30\].text-white,
+[data-woodos-theme="light"] .bg-\[\#2A2A2E\].text-white,
+[data-woodos-theme="light"] .bg-white.text-black,
+[data-woodos-theme="light"] .woodos-logo-badge {
+  color: #FFFFFF !important;
+}
+
+[data-woodos-theme="light"] .woodos-logo-badge {
+  background-color: #141416 !important;
+}
+
+[data-woodos-theme="light"] .text-white\/90,
+[data-woodos-theme="light"] .text-white\/85,
+[data-woodos-theme="light"] .text-white\/80,
+[data-woodos-theme="light"] .text-white\/75 {
+  color: #2C2C30 !important;
+}
+
+[data-woodos-theme="light"] .text-white\/65,
+[data-woodos-theme="light"] .text-white\/60 {
+  color: #686870 !important;
+}
+
+[data-woodos-theme="light"] .text-\[\#8E8E93\],
+[data-woodos-theme="light"] .text-\[\#6E6E73\],
+[data-woodos-theme="light"] .text-\[\#636366\] {
+  color: #686870 !important;
+}
+
+[data-woodos-theme="light"] .border-white\/\[0\.06\],
+[data-woodos-theme="light"] .border-white\/\[0\.08\],
+[data-woodos-theme="light"] .border-white\/10,
+[data-woodos-theme="light"] .divide-white\/\[0\.05\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(20, 20, 22, 0.08) !important;
+}
+
+[data-woodos-theme="light"] .text-\[\#8EC65A\] {
+  color: #468222 !important;
+}
+
+[data-woodos-theme="light"] .text-\[\#B594F5\] {
+  color: #6D4CD6 !important;
+}
+
+[data-woodos-theme="light"] .text-\[\#5AD6C9\] {
+  color: #158A7E !important;
+}
+
+[data-woodos-theme="light"] .text-\[\#F294C2\] {
+  color: #C24583 !important;
+}
+
+[data-woodos-theme="light"] .text-\[\#F0A663\] {
+  color: #C96B16 !important;
+}
+
+[data-woodos-theme="light"] .text-\[\#E56B6F\],
+[data-woodos-theme="light"] .text-\[\#FF6B6B\] {
+  color: #D63C3F !important;
+}
+
+/* Keep hero photo & sleep gradient card text crisp white over dark backgrounds */
+[data-woodos-theme="light"] [data-woodos-hero-photo],
+[data-woodos-theme="light"] [data-woodos-hero-photo] .text-white,
+[data-woodos-theme="light"] [data-woodos-hero-photo] .text-white\/90,
+[data-woodos-theme="light"] [data-woodos-hero-photo] .text-white\/80,
+[data-woodos-theme="light"] [data-woodos-hero-photo] .text-white\/70,
+[data-woodos-theme="light"] [data-woodos-hero-photo] .text-white\/65 {
+  color: #FFFFFF !important;
+}
+
+[data-woodos-theme="light"] [data-woodos-hero-photo] .text-\[\#8E8E93\] {
+  color: rgba(255, 255, 255, 0.65) !important;
+}
+
 /* Custom Typography Utility Classes matching Figma Specs */
 .text-h1 {
   font-family: var(--font-sans);

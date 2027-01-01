@@ -159,6 +159,38 @@ export default function WoodOSClientRoot({
   const [page, setPage] = useState<NavPage>("overview");
   const [financeSubTab, setFinanceSubTab] = useState<FinanceSubTab>("dashboard");
   const [financesOpen, setFinancesOpen] = useState(true);
+  const [appearance, setAppearance] = useState<"auto" | "light" | "dark">(() => {
+    if (typeof window === "undefined") return "auto";
+    try {
+      const saved = window.localStorage.getItem("woodOS.appearance");
+      if (saved === "auto" || saved === "light" || saved === "dark") return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return "auto";
+  });
+  const [systemPrefersLight, setSystemPrefersLight] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return window.matchMedia("(prefers-color-scheme: light)").matches;
+  });
+
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersLight(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("woodOS.appearance", appearance);
+    } catch {
+      // ignore storage errors
+    }
+  }, [appearance]);
+
+  const resolvedTheme: "light" | "dark" =
+    appearance === "auto" ? (systemPrefersLight ? "light" : "dark") : appearance;
 
   // Sync status
   const [supabaseSynced, setSupabaseSynced] = useState(false);
@@ -385,14 +417,17 @@ export default function WoodOSClientRoot({
     }`;
 
   return (
-    <div className="min-h-dvh bg-black text-white flex flex-col lg:flex-row">
+    <div
+      data-woodos-theme={resolvedTheme}
+      className="woodos-shell min-h-dvh bg-black text-white flex flex-col lg:flex-row transition-colors duration-200"
+    >
       {/* ==================== PERSISTENT DESKTOP LEFT SIDEBAR ==================== */}
       <aside className="hidden lg:flex lg:flex-col w-[256px] shrink-0 bg-[#08080A] border-r border-white/[0.06] h-dvh sticky top-0 px-4 py-5 justify-between">
         <div className="space-y-6 overflow-y-auto no-scrollbar">
           {/* Brand Header */}
           <div className="flex items-center justify-between px-2">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-black flex items-center justify-center">
+              <div className="w-8 h-8 rounded-lg bg-black flex items-center justify-center woodos-logo-badge">
                 <WoodOSLogoSVG size={16} />
               </div>
               <div>
@@ -549,7 +584,7 @@ export default function WoodOSClientRoot({
                     className="absolute inset-0 w-full h-full object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/15 to-black/55" />
-                  <div className="relative h-full p-6 flex flex-col justify-between">
+                  <div data-woodos-hero-photo className="relative h-full p-6 flex flex-col justify-between text-white">
                     <div className="flex items-center justify-between text-sm font-medium">
                       <span className="inline-flex items-center gap-1.5">
                         <Cloud className="w-4 h-4 fill-white" /> Cloudy
@@ -968,7 +1003,7 @@ export default function WoodOSClientRoot({
           {/* ---------- SLEEP ---------- */}
           {page === "sleep" && (
             <div className="space-y-6">
-              <div className="rounded-[26px] p-7 bg-gradient-to-br from-[#2E2240] via-[#191324] to-[#121214] flex flex-wrap items-center justify-between gap-6">
+              <div data-woodos-hero-photo className="rounded-[26px] p-7 bg-gradient-to-br from-[#2E2240] via-[#191324] to-[#121214] text-white flex flex-wrap items-center justify-between gap-6">
                 <div>
                   <p className="text-sm text-white/65">Last night</p>
                   <h1 className="text-4xl font-bold tracking-[-0.03em] mt-1">
@@ -1355,100 +1390,128 @@ export default function WoodOSClientRoot({
 
           {/* ---------- ACCOUNT & SYNC ---------- */}
           {page === "account" && (
-            <div className="space-y-5 max-w-2xl">
-              <h1 className="text-3xl lg:text-4xl font-bold tracking-[-0.03em]">Account & Sync</h1>
+            <div className="space-y-5 max-w-xl">
+              <div>
+                <p className="text-sm text-[#8E8E93]">WoodOS</p>
+                <h1 className="text-3xl lg:text-4xl font-bold tracking-[-0.03em]">Account</h1>
+              </div>
 
-              <div className="bg-[#141416] rounded-[22px] p-6 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-black flex items-center justify-center">
-                    <WoodOSLogoSVG size={22} />
+              {/* Appearance (Auto / Light / Dark) */}
+              <div className="space-y-2.5">
+                <p className="text-xs font-medium text-[#8E8E93] px-1">Appearance</p>
+                <div className="bg-[#141416] rounded-[20px] p-1.5 grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      { id: "auto", label: "Auto" },
+                      { id: "light", label: "Light" },
+                      { id: "dark", label: "Dark" },
+                    ] as const
+                  ).map((opt) => {
+                    const active = appearance === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setAppearance(opt.id)}
+                        className={`h-10 rounded-[14px] text-sm font-semibold transition-colors ${
+                          active
+                            ? "bg-[#2C2C30] text-white"
+                            : "text-[#8E8E93] hover:text-white"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Sync */}
+              <div className="space-y-2.5">
+                <p className="text-xs font-medium text-[#8E8E93] px-1">Sync</p>
+                <div className="bg-[#141416] rounded-[22px] p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-10 h-10 rounded-xl bg-black flex items-center justify-center woodos-logo-badge">
+                        <WoodOSLogoSVG size={18} />
+                      </div>
+                      <div>
+                        <p className="text-[15px] font-semibold">WoodOS Cloud</p>
+                        <p className="text-xs text-[#8E8E93] mt-0.5">
+                          {supabaseSynced ? "Connected" : supabaseError || "Checking..."}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void loadAll();
+                        void loadFinance(projectedMonths);
+                      }}
+                      className="h-9 px-4 rounded-full bg-white text-black text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" /> Sync
+                    </button>
                   </div>
-                  <div>
-                    <p className="text-base font-bold">Unified Supabase Database</p>
-                    <p className="text-xs text-[#8E8E93] mt-0.5">
-                      {supabaseSynced
-                        ? "Connected — Notes, Books, Weight, Habits, Tasks & WoodFinancial are live."
-                        : supabaseError || "Checking connection..."}
-                    </p>
+
+                  <div className="h-px bg-white/[0.06]" />
+
+                  <div className="grid grid-cols-3 gap-3 text-center">
+                    <div>
+                      <p className="text-lg font-bold tabular-nums">{books.length}</p>
+                      <p className="text-[11px] text-[#8E8E93]">Books</p>
+                    </div>
+                    <div>
+                      <p className="text-lg font-bold tabular-nums">{weights.length}</p>
+                      <p className="text-[11px] text-[#8E8E93]">Weights</p>
+                    </div>
+                    <div>
+                      <p className="text-lg font-bold tabular-nums">{notes.length}</p>
+                      <p className="text-[11px] text-[#8E8E93]">Notes</p>
+                    </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+              </div>
+
+              {/* Data Import & Lock */}
+              <div className="space-y-2.5">
+                <p className="text-xs font-medium text-[#8E8E93] px-1">Data</p>
+                <div className="bg-[#141416] rounded-[22px] p-5 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-[15px] font-semibold">WoodFinancial JSON</p>
+                    <p className="text-xs text-[#8E8E93] mt-0.5">
+                      {finance.isLive ? "Live in Supabase" : "Ready for import"}
+                    </p>
+                    {accountMsg && <p className="text-xs text-[#8EC65A] mt-1">{accountMsg}</p>}
+                  </div>
+                  <input
+                    ref={accountImportRef}
+                    type="file"
+                    accept=".json,application/json"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setAccountMsg("Importing...");
+                      try {
+                        const json = JSON.parse(await f.text());
+                        await mutateFinance({ action: "import", data: json });
+                        setAccountMsg("Imported to Supabase.");
+                      } catch {
+                        setAccountMsg("Import failed.");
+                      } finally {
+                        e.target.value = "";
+                      }
+                    }}
+                  />
                   <button
                     type="button"
-                    onClick={() => {
-                      void loadAll();
-                      void loadFinance(projectedMonths);
-                    }}
-                    className="h-8 px-3 rounded-full bg-white/10 hover:bg-white/15 text-xs font-semibold inline-flex items-center gap-1.5"
+                    onClick={() => accountImportRef.current?.click()}
+                    className="h-9 px-4 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" /> Test Sync
+                    <Upload className="w-3.5 h-3.5" /> Import
                   </button>
-                  <span
-                    className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                      supabaseSynced
-                        ? "bg-[#8EC65A]/15 text-[#8EC65A]"
-                        : "bg-[#F0A663]/15 text-[#F0A663]"
-                    }`}
-                  >
-                    {supabaseSynced ? "Connected" : "Offline"}
-                  </span>
                 </div>
-              </div>
-
-              <div className="bg-[#141416] rounded-[22px] p-6 space-y-3 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-[#8E8E93]">Goodreads Library</span>
-                  <span className="font-semibold tabular-nums">{books.length} books</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#8E8E93]">Weight Logs</span>
-                  <span className="font-semibold tabular-nums">{weights.length} entries</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#8E8E93]">Notes</span>
-                  <span className="font-semibold tabular-nums">{notes.length} notes</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#8E8E93]">WoodFinancial Status</span>
-                  <span className="font-semibold">
-                    {finance.isLive ? "Live in Supabase" : "Ready for JSON import"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="bg-[#141416] rounded-[22px] p-6 space-y-3">
-                <p className="text-sm font-semibold">Migrate WoodFinancial Export to Supabase</p>
-                <p className="text-xs text-[#8E8E93] leading-relaxed">
-                  Select <code className="text-white">woodfi_live_export.json</code> (exported to your Desktop Kronos folder from your live Redis DB) to permanently migrate all transactions, debts, and investments into your portfolio Supabase database.
-                </p>
-                <input
-                  ref={accountImportRef}
-                  type="file"
-                  accept=".json,application/json"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (!f) return;
-                    setAccountMsg("Uploading WoodFinancial data to Supabase...");
-                    try {
-                      const json = JSON.parse(await f.text());
-                      await mutateFinance({ action: "import", data: json });
-                      setAccountMsg("Success! All WoodFinancial data is now live in Supabase.");
-                    } catch {
-                      setAccountMsg("Failed to import JSON file.");
-                    } finally {
-                      e.target.value = "";
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => accountImportRef.current?.click()}
-                  className="h-10 px-4 rounded-full bg-white text-black text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  <Upload className="w-3.5 h-3.5" /> Import woodfi_live_export.json
-                </button>
-                {accountMsg && <p className="text-xs text-[#8EC65A]">{accountMsg}</p>}
               </div>
 
               <button

@@ -1172,7 +1172,7 @@ export default function WoodOSFinancesView({
                               <p className="text-[15px] font-semibold text-white truncate">
                                 {inv.name}
                               </p>
-                              <p className="text-xs text-[#636366] font-mono mt-0.5">
+                              <p className="text-xs text-[#636366] font-medium mt-0.5">
                                 {inv.symbol || resolvedInvType(inv)}
                               </p>
                             </div>

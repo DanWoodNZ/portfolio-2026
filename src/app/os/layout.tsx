@@ -14,5 +14,9 @@ export default function WoodOSLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  return <div className="min-h-dvh bg-black text-white">{children}</div>;
+  return (
+    <div data-woodos-app="true" className="min-h-dvh bg-black text-white">
+      {children}
+    </div>
+  );
 }

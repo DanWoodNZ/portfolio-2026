@@ -54,6 +54,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Hide portfolio header whenever WoodOS renders (including on os.danrwood.com/) */
+body:has([data-woodos-app]) > header {
+  display: none !important;
+}
+
 /* Custom Typography Utility Classes matching Figma Specs */
 .text-h1 {
   font-family: var(--font-sans);

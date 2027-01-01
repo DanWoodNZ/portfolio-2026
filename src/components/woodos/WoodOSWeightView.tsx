@@ -34,7 +34,6 @@ function formatShortDate(iso: string): string {
 }
 
 export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
-  const [nowMs] = useState(() => Date.now());
   const [range, setRange] = useState<RangeKey>("3M");
   const [scrubIdx, setScrubIdx] = useState<number | null>(null);
   const [showAdd, setShowAdd] = useState(false);
@@ -57,34 +56,58 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
     [entries]
   );
 
-  const { chartEntries, windowStartMs, windowEndMs } = useMemo(() => {
+  const { chartEntries, windowStartMs, windowEndMs, rangeCaption } = useMemo(() => {
     const asc = [...sortedDesc].reverse();
     if (asc.length === 0) {
-      return { chartEntries: asc, windowStartMs: nowMs - 86400000, windowEndMs: nowMs };
+      return { chartEntries: asc, windowStartMs: 0, windowEndMs: 86400000, rangeCaption: "No entries" };
     }
-    const firstMs = new Date(asc[0].date + "T12:00:00").getTime();
-    const lastMs = new Date(asc[asc.length - 1].date + "T12:00:00").getTime();
-    if (range === "All") {
-      return { chartEntries: asc, windowStartMs: firstMs, windowEndMs: Math.max(lastMs, firstMs + 86400000) };
+    const toMs = (iso: string) => new Date(iso + "T12:00:00").getTime();
+    const lastMs = toMs(asc[asc.length - 1].date);
+
+    let subset = asc;
+    if (range !== "All") {
+      const monthsMap: Record<Exclude<RangeKey, "All">, number> = {
+        "1M": 1,
+        "2M": 2,
+        "3M": 3,
+        "6M": 6,
+        "1Y": 12,
+      };
+      const anchor = new Date(lastMs);
+      const cutoff = new Date(anchor);
+      cutoff.setMonth(cutoff.getMonth() - monthsMap[range]);
+      const cutoffMs = cutoff.getTime();
+      const filtered = asc.filter((e) => toMs(e.date) >= cutoffMs);
+      if (filtered.length >= 2) {
+        subset = filtered;
+      } else if (asc.length >= 2) {
+        // Always include the immediately preceding point so a trend line draws cleanly
+        subset = asc.slice(-2);
+      } else {
+        subset = asc;
+      }
     }
-    const monthsMap: Record<Exclude<RangeKey, "All">, number> = {
-      "1M": 1,
-      "2M": 2,
-      "3M": 3,
-      "6M": 6,
-      "1Y": 12,
+
+    // Fit the entries inside the selected range edge-to-edge (same logic as All)
+    const startMs = toMs(subset[0].date);
+    const endMs = Math.max(toMs(subset[subset.length - 1].date), startMs + 86400000);
+    const fmtSpan = (iso: string) => {
+      const p = iso.split("-").map(Number);
+      if (p.length !== 3) return iso;
+      const d = new Date(p[0], p[1] - 1, p[2]);
+      return d.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        ...(range === "All" ? { year: "2-digit" } : {}),
+      });
     };
-    const endDate = new Date(Math.max(lastMs, nowMs));
-    const cutoff = new Date(endDate);
-    cutoff.setMonth(cutoff.getMonth() - monthsMap[range]);
-    const startMs = cutoff.getTime();
-    const endMs = endDate.getTime();
-    const filtered = asc.filter((e) => {
-      const t = new Date(e.date + "T12:00:00").getTime();
-      return t >= startMs && t <= endMs;
-    });
-    return { chartEntries: filtered, windowStartMs: startMs, windowEndMs: endMs };
-  }, [sortedDesc, range, nowMs]);
+    const caption =
+      subset.length === 1
+        ? `${fmtSpan(subset[0].date)} · 1 entry`
+        : `${fmtSpan(subset[0].date)} – ${fmtSpan(subset[subset.length - 1].date)} · ${subset.length} entries`;
+
+    return { chartEntries: subset, windowStartMs: startMs, windowEndMs: endMs, rangeCaption: caption };
+  }, [sortedDesc, range]);
 
   const activeEntry =
     scrubIdx !== null && chartEntries[scrubIdx] ? chartEntries[scrubIdx] : sortedDesc[0];
@@ -258,7 +281,7 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
               step="0.1"
               value={draftWeight}
               onChange={(e) => setDraftWeight(e.target.value)}
-              className="mt-1 w-full h-10 rounded-xl bg-black px-3 text-sm font-semibold tabular-nums text-white outline-none"
+              className="mt-1 w-full h-10 rounded-xl bg-[#1B1B1F] px-3 text-sm font-semibold tabular-nums text-white outline-none"
             />
           </label>
           <label className="block flex-1 min-w-[150px]">
@@ -267,7 +290,7 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
               type="date"
               value={draftDate}
               onChange={(e) => setDraftDate(e.target.value)}
-              className="mt-1 w-full h-10 rounded-xl bg-black px-3 text-sm text-white outline-none"
+              className="mt-1 w-full h-10 rounded-xl bg-[#1B1B1F] px-3 text-sm text-white outline-none"
             />
           </label>
           <button
@@ -289,8 +312,8 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
       {/* Wide Interactive Scrubbable Pink Chart Card */}
       <div className="bg-[#141416] rounded-[24px] p-6 select-none touch-none">
         <div className="flex items-center justify-between mb-4">
-          <span className="text-xs font-medium text-[#8E8E93]">
-            Drag or hover across the chart to inspect historical measurements
+          <span className="text-xs font-medium text-[#8E8E93] tabular-nums">
+            {rangeCaption} · Drag to inspect
           </span>
           <span
             className={`text-xs font-semibold tabular-nums ${
@@ -341,7 +364,7 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
                   y1={y}
                   x2="100"
                   y2={y}
-                  stroke="rgba(255,255,255,0.06)"
+                  stroke="rgba(142,142,147,0.18)"
                   strokeWidth="0.7"
                   vectorEffect="non-scaling-stroke"
                 />
@@ -372,9 +395,21 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
               )}
             </svg>
 
+            {points.length <= 14 &&
+              points.map((p, idx) => (
+                <div
+                  key={idx}
+                  className="pointer-events-none absolute w-2 h-2 rounded-full bg-[#F294C2]"
+                  style={{
+                    left: `calc(${p.x}% - 4px)`,
+                    top: `calc(${p.y}% - 4px)`,
+                  }}
+                />
+              ))}
+
             {scrubIdx !== null && points[scrubIdx] && (
               <div
-                className="pointer-events-none absolute w-3.5 h-3.5 rounded-full bg-[#F294C2] ring-2 ring-black shadow-[0_0_14px_#F294C2]"
+                className="pointer-events-none absolute w-3.5 h-3.5 rounded-full bg-[#F294C2] ring-2 ring-[#F294C2]/35 shadow-[0_0_14px_#F294C2]"
                 style={{
                   left: `calc(${points[scrubIdx].x}% - 7px)`,
                   top: `calc(${points[scrubIdx].y}% - 7px)`,
@@ -409,10 +444,10 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
                     aria-label="Start entry for weight loss calculation"
                     value={baselineEntry.id}
                     onChange={(e) => handleSelectBaseline(e.target.value)}
-                    className="appearance-none bg-white/[0.06] hover:bg-white/[0.1] rounded-full pl-3 pr-7 h-7 text-[11.5px] font-semibold text-white outline-none cursor-pointer"
+                    className="appearance-none bg-[#1B1B1F] hover:bg-white/[0.1] rounded-full pl-3 pr-7 h-7 text-[11.5px] font-semibold text-white outline-none cursor-pointer"
                   >
                     {sortedDesc.map((e) => (
-                      <option key={e.id} value={e.id} className="bg-[#1A1A1E] text-white">
+                      <option key={e.id} value={e.id}>
                         Since {formatShortDate(e.date)} ({e.weight_lbs.toFixed(1)} lbs)
                       </option>
                     ))}

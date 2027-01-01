@@ -134,7 +134,7 @@ export default function WoodOSBooksView({
       {/* Header + Counters */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm font-medium text-[#8E8E93]">Goodreads Library</p>
+          <p className="text-sm font-medium text-[#8E8E93]">Reading Library</p>
           <h1 className="text-3xl lg:text-4xl font-bold tracking-[-0.03em] mt-1">Books</h1>
         </div>
 
@@ -206,10 +206,10 @@ export default function WoodOSBooksView({
             value={urlInput}
             onChange={(e) => setUrlInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void handleResolveAdd()}
-            placeholder="Paste Goodreads, Amazon, or any book URL (or title)..."
-            className="flex-1 min-w-[240px] h-10 rounded-xl bg-black px-3.5 text-sm text-white placeholder:text-[#6E6E73] outline-none"
+            placeholder="Paste any book URL or title..."
+            className="flex-1 min-w-[240px] h-10 rounded-xl bg-[#1B1B1F] px-3.5 text-sm text-white placeholder:text-[#6E6E73] outline-none"
           />
-          <div className="inline-flex bg-black p-1 rounded-xl gap-1">
+          <div className="inline-flex bg-[#1B1B1F] p-1 rounded-xl gap-1">
             {(["tbr", "finished"] as const).map((s) => (
               <button
                 key={s}

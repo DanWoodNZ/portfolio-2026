@@ -2,6 +2,7 @@
 
 import React, { useMemo, useRef, useState } from "react";
 import {
+  Calendar,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -21,6 +22,7 @@ import {
   EditInvestmentModal,
   EditTransactionModal,
 } from "./WoodOSFinanceModals";
+import { shouldInvertLogoInLightMode } from "./WoodOSLogoPickerModal";
 
 export type FinanceSubTab = "dashboard" | "transactions" | "debt" | "investments";
 
@@ -179,19 +181,33 @@ function EntityAvatar({
   logoUrl?: string | null;
   isCard?: boolean;
 }) {
-  if (logoUrl) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (logoUrl && logoUrl !== failedUrl) {
+    const invertLight = shouldInvertLogoInLightMode(logoUrl);
     if (isCard || logoUrl.includes("/credit-cards/")) {
       return (
-        <div className="w-11 h-7 rounded-md overflow-hidden shrink-0 bg-black/60 flex items-center justify-center">
+        <div className="w-11 h-7 rounded-md overflow-hidden shrink-0 bg-white/[0.06] flex items-center justify-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={logoUrl} alt={name} className="w-full h-full object-cover" />
+          <img
+            src={logoUrl}
+            alt={name}
+            onError={() => setFailedUrl(logoUrl)}
+            data-light-invert={invertLight ? "true" : undefined}
+            className="w-full h-full object-cover"
+          />
         </div>
       );
     }
     return (
-      <div className="w-9 h-9 rounded-full overflow-hidden shrink-0 bg-black/50">
+      <div className="w-9 h-9 rounded-full overflow-hidden shrink-0 bg-white/[0.06] flex items-center justify-center">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logoUrl} alt={name} className="w-full h-full object-cover" />
+        <img
+          src={logoUrl}
+          alt={name}
+          onError={() => setFailedUrl(logoUrl)}
+          data-light-invert={invertLight ? "true" : undefined}
+          className={`w-full h-full ${invertLight ? "object-contain p-1.5" : "object-cover"}`}
+        />
       </div>
     );
   }
@@ -217,6 +233,13 @@ export default function WoodOSFinancesView({
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [importMsg, setImportMsg] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [calViewDate, setCalViewDate] = useState<Date>(() => {
+    const d = new Date();
+    d.setDate(1);
+    return d;
+  });
+  const [selectedDayOfMonth, setSelectedDayOfMonth] = useState<number>(() => new Date().getDate());
   const [txSearch, setTxSearch] = useState("");
   const [txCatFilter, setTxCatFilter] = useState<string | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
@@ -226,12 +249,33 @@ export default function WoodOSFinancesView({
   const [editingDebt, setEditingDebt] = useState<Partial<WebFinanceDebt> | null>(null);
   const [editingInv, setEditingInv] = useState<Partial<WebFinanceInvestment> | null>(null);
 
-  const projectionDateLabel = useMemo(() => {
+  const projectionDate = useMemo(() => {
     const d = new Date();
     d.setDate(1);
     d.setMonth(d.getMonth() + projectedMonths);
-    return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
-  }, [projectedMonths]);
+    const maxDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    d.setDate(Math.min(selectedDayOfMonth, maxDay));
+    return d;
+  }, [projectedMonths, selectedDayOfMonth]);
+
+  const projectionDateLabel = useMemo(() => {
+    return projectionDate.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  }, [projectionDate]);
+
+  const selectCalendarDate = (year: number, month: number, day: number) => {
+    const now = new Date();
+    const diffMonths = Math.max(
+      0,
+      Math.min(120, (year - now.getFullYear()) * 12 + (month - now.getMonth()))
+    );
+    setSelectedDayOfMonth(day);
+    onChangeProjectedMonths(diffMonths);
+    setCalendarOpen(false);
+  };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -440,7 +484,13 @@ export default function WoodOSFinancesView({
   };
 
   return (
-    <div className="space-y-8" onClick={() => menuOpen && setMenuOpen(false)}>
+    <div
+      className="space-y-8"
+      onClick={() => {
+        if (menuOpen) setMenuOpen(false);
+        if (calendarOpen) setCalendarOpen(false);
+      }}
+    >
       {/* ==================== SERENE HEADER ==================== */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -450,44 +500,146 @@ export default function WoodOSFinancesView({
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* Compact Month Projection Pill */}
-          <div className="inline-flex items-center bg-[#141416] rounded-full h-9 px-1 gap-0.5">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Full Dropdown Calendar Picker */}
+          <div className="relative">
             <button
               type="button"
-              disabled={projectedMonths <= 0}
-              onClick={() => onChangeProjectedMonths(Math.max(0, projectedMonths - 1))}
-              className="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-[#8E8E93] hover:text-white disabled:opacity-25"
-              title="Previous month"
+              onClick={(e) => {
+                e.stopPropagation();
+                setMenuOpen(false);
+                setCalViewDate(new Date(projectionDate.getFullYear(), projectionDate.getMonth(), 1));
+                setCalendarOpen((v) => !v);
+              }}
+              className="inline-flex items-center gap-2 bg-[#141416] hover:bg-[#1B1B1F] rounded-full h-9 px-3.5 text-xs font-semibold text-white tabular-nums whitespace-nowrap transition-colors"
             >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeProjectedMonths(0)}
-              className="px-2 text-xs font-semibold text-white tabular-nums whitespace-nowrap"
-              title="Reset to current month"
-            >
+              <Calendar className="w-3.5 h-3.5 text-[#8E8E93]" />
               {projectionDateLabel}
+              <ChevronDown className="w-3.5 h-3.5 text-[#8E8E93]" />
             </button>
-            <button
-              type="button"
-              disabled={projectedMonths >= 60}
-              onClick={() => onChangeProjectedMonths(Math.min(60, projectedMonths + 1))}
-              className="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-[#8E8E93] hover:text-white"
-              title="Next projected month"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+
+            {calendarOpen && (() => {
+              const year = calViewDate.getFullYear();
+              const month = calViewDate.getMonth();
+              const firstWeekday = new Date(year, month, 1).getDay();
+              const daysInMonth = new Date(year, month + 1, 0).getDate();
+              const now = new Date();
+              const minMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+              const canPrev = calViewDate > minMonthStart;
+              const cells: (number | null)[] = [
+                ...Array(firstWeekday).fill(null),
+                ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+              ];
+              return (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute right-0 top-11 z-40 w-[288px] rounded-[22px] bg-[#141416] p-4 shadow-2xl border border-white/[0.08] space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      disabled={!canPrev}
+                      onClick={() => setCalViewDate(new Date(year, month - 1, 1))}
+                      className="w-7 h-7 rounded-full bg-white/[0.06] hover:bg-white/15 flex items-center justify-center text-white disabled:opacity-25"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={month}
+                        onChange={(e) => setCalViewDate(new Date(year, Number(e.target.value), 1))}
+                        className="bg-transparent text-xs font-semibold text-white outline-none cursor-pointer"
+                      >
+                        {Array.from({ length: 12 }, (_, m) => (
+                          <option key={m} value={m} className="bg-[#1C1C20] text-white">
+                            {new Date(2026, m, 1).toLocaleDateString("en-US", { month: "long" })}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={year}
+                        onChange={(e) => setCalViewDate(new Date(Number(e.target.value), month, 1))}
+                        className="bg-transparent text-xs font-semibold text-white tabular-nums outline-none cursor-pointer"
+                      >
+                        {Array.from({ length: 11 }, (_, idx) => now.getFullYear() + idx).map((y) => (
+                          <option key={y} value={y} className="bg-[#1C1C20] text-white">
+                            {y}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setCalViewDate(new Date(year, month + 1, 1))}
+                      className="w-7 h-7 rounded-full bg-white/[0.06] hover:bg-white/15 flex items-center justify-center text-white"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-[#8E8E93]">
+                    {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
+                      <span key={i} className="py-1">{d}</span>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1 text-center">
+                    {cells.map((day, idx) => {
+                      if (!day) return <span key={idx} />;
+                      const isSel =
+                        projectionDate.getFullYear() === year &&
+                        projectionDate.getMonth() === month &&
+                        projectionDate.getDate() === day;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => selectCalendarDate(year, month, day)}
+                          className={`h-8 rounded-full text-xs font-medium tabular-nums transition-colors ${
+                            isSel
+                              ? "bg-[#2C2C30] text-white font-semibold"
+                              : "text-white/85 hover:bg-white/[0.08]"
+                          }`}
+                        >
+                          {day}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const today = new Date();
+                        setSelectedDayOfMonth(today.getDate());
+                        onChangeProjectedMonths(0);
+                        setCalendarOpen(false);
+                      }}
+                      className="text-xs font-semibold text-[#B594F5] hover:underline"
+                    >
+                      Reset to today
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCalendarOpen(false)}
+                      className="text-xs font-medium text-[#8E8E93] hover:text-white"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
-          {/* Subtle Desktop Quick Horizon Jumps */}
+          {/* Forecasting Presets: Now | +6M | +1Y | +3Y */}
           <div className="hidden md:inline-flex items-center bg-[#141416] rounded-full h-9 p-1 gap-0.5">
             {[
               { label: "Now", m: 0 },
-              { label: "+3m", m: 3 },
-              { label: "+6m", m: 6 },
-              { label: "+1y", m: 12 },
+              { label: "+6M", m: 6 },
+              { label: "+1Y", m: 12 },
+              { label: "+3Y", m: 36 },
             ].map((opt) => (
               <button
                 key={opt.label}
@@ -590,43 +742,47 @@ export default function WoodOSFinancesView({
       {/* ==================== 1. OVERVIEW ==================== */}
       {subTab === "dashboard" && (
         <div className="space-y-8">
-          {/* Open Typographic Net Worth Hero (Matches Weight & Schedule Restraint) */}
-          <div className="bg-[#141416] rounded-[26px] p-7 lg:p-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
-            <div>
-              <div className="flex items-center gap-2.5">
-                <span className="text-sm font-medium text-[#8E8E93]">Net worth</span>
-                {projectedMonths > 0 && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#B594F5]/15 text-[#B594F5] text-[11px] font-semibold">
-                    +{projectedMonths}m projection
-                  </span>
-                )}
+          {/* Spacious Net Worth Hero: Top-Left Net Worth, Bottom-Left Surplus, Right 2x2 Bigger KPI Tiles */}
+          <div className="bg-[#141416] rounded-[26px] p-7 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">
+            <div className="lg:col-span-5 flex flex-col justify-between min-h-[196px]">
+              <div>
+                <div className="flex items-center gap-2.5">
+                  <span className="text-sm font-medium text-[#8E8E93]">Net worth</span>
+                  {projectedMonths > 0 && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#B594F5]/15 text-[#B594F5] text-[11px] font-semibold">
+                      +{projectedMonths}m projection
+                    </span>
+                  )}
+                </div>
+                <p className="mt-2.5 text-4xl sm:text-[52px] leading-none font-bold tracking-[-0.035em] tabular-nums text-white">
+                  {fmtUSD(finance.netWorth)}
+                </p>
               </div>
-              <p className="mt-2 text-4xl sm:text-5xl font-bold tracking-[-0.035em] tabular-nums text-white">
-                {fmtUSD(finance.netWorth)}
-              </p>
-              <p className="mt-2.5 text-sm text-[#8E8E93] tabular-nums">
-                <span
-                  className={
-                    finance.monthlySurplus >= 0
-                      ? "text-[#8EC65A] font-medium"
-                      : "text-[#E56B6F] font-medium"
-                  }
-                >
-                  {finance.monthlySurplus >= 0 ? "+" : ""}
-                  {fmtUSD(finance.monthlySurplus)}/mo
-                </span>{" "}
-                surplus
-                {projectedMonths > 0 && (
-                  <>
-                    {" "}
-                    · {fmtUSD(surplusAccumulated)} saved over {projectedMonths}m
-                  </>
-                )}
-              </p>
+
+              <div className="pt-6">
+                <p className="text-xs font-medium text-[#8E8E93] mb-1">Monthly surplus</p>
+                <p className="text-sm text-[#8E8E93] tabular-nums">
+                  <span
+                    className={
+                      finance.monthlySurplus >= 0
+                        ? "text-[#8EC65A] text-lg font-semibold"
+                        : "text-[#E56B6F] text-lg font-semibold"
+                    }
+                  >
+                    {finance.monthlySurplus >= 0 ? "+" : ""}
+                    {fmtUSD(finance.monthlySurplus)}/mo
+                  </span>
+                  {projectedMonths > 0 && (
+                    <span className="ml-2 text-xs text-[#8E8E93]">
+                      · {fmtUSD(surplusAccumulated)} saved over {projectedMonths}m
+                    </span>
+                  )}
+                </p>
+              </div>
             </div>
 
-            {/* Quiet 4-Stat Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 md:gap-4 w-full md:w-auto">
+            {/* Larger 2x2 KPI Grid */}
+            <div className="lg:col-span-7 grid grid-cols-2 gap-3.5">
               {(
                 [
                   { label: "Income", val: finance.monthlyIncome, dot: "#8EC65A", tab: "transactions" as const },
@@ -639,18 +795,18 @@ export default function WoodOSFinancesView({
                   key={s.label}
                   type="button"
                   onClick={() => onChangeSubTab(s.tab)}
-                  className="bg-black/45 hover:bg-black/70 rounded-[18px] px-4 py-3.5 text-left transition-colors min-w-[116px]"
+                  className="bg-[#1B1B1F] hover:bg-[#232328] rounded-[20px] p-5 text-left transition-colors flex flex-col justify-between min-h-[96px]"
                 >
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-2">
                     <span
-                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      className="w-2 h-2 rounded-full shrink-0"
                       style={{ backgroundColor: s.dot }}
                     />
-                    <span className="text-[11.5px] font-medium text-[#8E8E93]">
+                    <span className="text-xs font-medium text-[#8E8E93]">
                       {s.label}
                     </span>
                   </div>
-                  <p className="text-lg font-semibold tabular-nums text-white mt-1.5">
+                  <p className="text-2xl font-bold tracking-[-0.02em] tabular-nums text-white mt-3">
                     {fmtUSD(s.val)}
                   </p>
                 </button>
@@ -670,7 +826,7 @@ export default function WoodOSFinancesView({
               </div>
 
               {/* Clean Segmented Horizontal Bar */}
-              <div className="flex h-2.5 w-full rounded-full overflow-hidden gap-1 bg-black/50 p-0.5">
+              <div className="flex h-2.5 w-full rounded-full overflow-hidden gap-1 bg-white/[0.06] p-0.5">
                 {categories.map((c) => {
                   const pct = Math.max(2, (c.amount / totalCatSpend) * 100);
                   return (
@@ -763,6 +919,7 @@ export default function WoodOSFinancesView({
                               <img
                                 src={d.cardImageUrl}
                                 alt={d.name}
+                                data-light-invert={shouldInvertLogoInLightMode(d.cardImageUrl) ? "true" : undefined}
                                 className="w-7 h-4.5 object-contain rounded shrink-0"
                               />
                             )}
@@ -1001,6 +1158,7 @@ export default function WoodOSFinancesView({
                               <img
                                 src={debt.cardImageUrl}
                                 alt={debt.name}
+                                data-light-invert={shouldInvertLogoInLightMode(debt.cardImageUrl) ? "true" : undefined}
                                 className="w-12 h-8 object-contain rounded-md shrink-0"
                               />
                             )}

@@ -574,9 +574,9 @@ export default function WoodOSClientRoot({
           {/* ---------- OVERVIEW (HOME / SCHEDULE) ---------- */}
           {page === "overview" && (
             <div className="space-y-6">
-              {/* Top 12-Col Bento: Waterfall Hero + Editorial Briefing */}
+              {/* Top 12-Col Bento: Equal 50/50 Waterfall Hero + Editorial Briefing */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-                <div className="lg:col-span-7 relative min-h-[184px] lg:min-h-[210px] rounded-[24px] overflow-hidden">
+                <div className="lg:col-span-6 relative min-h-[192px] lg:min-h-[216px] rounded-[24px] overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src="/assets/woodos/jungle-waterfall.png"
@@ -600,7 +600,7 @@ export default function WoodOSClientRoot({
                   </div>
                 </div>
 
-                <div className="lg:col-span-5 bg-[#141416] rounded-[24px] p-6 flex flex-col justify-between gap-4">
+                <div className="lg:col-span-6 bg-[#141416] rounded-[24px] p-6 flex flex-col justify-between gap-4">
                   <p className="text-[20px] lg:text-[21px] leading-[1.45] tracking-[-0.015em] text-[#8E8E93]">
                     {greeting} <strong className="font-semibold text-white">Dan,</strong> today
                     you have{" "}
@@ -700,9 +700,9 @@ export default function WoodOSClientRoot({
                 </button>
               </div>
 
-              {/* 3-Column Bento: Meetings | Tasks | Habits */}
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-                {/* Meetings */}
+              {/* 2-Column 50/50 Bento: Meetings (Left Half) | Tasks + Habits Stacked (Right Half) */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                {/* Meetings (50% width) */}
                 <section className="space-y-3">
                   <h2 className="text-[19px] font-semibold tracking-[-0.02em]">Meetings</h2>
                   <div className="space-y-2.5">
@@ -719,7 +719,7 @@ export default function WoodOSClientRoot({
                           <p className="text-[11.5px] text-[#8E8E93] tabular-nums">{m.time}</p>
                           <p className="text-[15px] font-semibold mt-0.5">{m.title}</p>
                         </div>
-                        <span className="w-6 h-6 rounded-md bg-[#4C8DF6] text-[11px] font-bold flex items-center justify-center tabular-nums">
+                        <span className="w-6 h-6 rounded-md bg-[#4C8DF6] text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
                           {dayNum}
                         </span>
                       </div>
@@ -727,8 +727,10 @@ export default function WoodOSClientRoot({
                   </div>
                 </section>
 
-                {/* Tasks */}
-                <section className="space-y-3">
+                {/* Right Column: Tasks above Habits */}
+                <div className="space-y-6">
+                  {/* Tasks */}
+                  <section className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-[19px] font-semibold tracking-[-0.02em]">Tasks</h2>
                     <button
@@ -890,6 +892,7 @@ export default function WoodOSClientRoot({
                     ))}
                   </div>
                 </section>
+                </div>
               </div>
             </div>
           )}
@@ -919,7 +922,7 @@ export default function WoodOSClientRoot({
                 <div className="bg-[#141416] rounded-[24px] p-6 space-y-5">
                   <div className="flex items-center justify-between">
                     <h2 className="text-base font-semibold">History</h2>
-                    <div className="inline-flex bg-black p-1 rounded-full gap-1">
+                    <div className="inline-flex bg-[#1B1B1F] p-1 rounded-full gap-1">
                       {(["Daily", "Weekly", "Monthly"] as const).map((m) => (
                         <button
                           key={m}

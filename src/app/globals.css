@@ -90,17 +90,33 @@ body:has([data-woodos-theme="light"]) {
 [data-woodos-theme="light"] .bg-\[\#1C1C20\],
 [data-woodos-theme="light"] .bg-\[\#1F1F23\],
 [data-woodos-theme="light"] .bg-\[\#1E1E22\],
-[data-woodos-theme="light"] .bg-\[\#0E0E10\] {
-  background-color: #EAE8E1 !important;
+[data-woodos-theme="light"] .bg-\[\#232328\],
+[data-woodos-theme="light"] .bg-\[\#0E0E10\],
+[data-woodos-theme="light"] .bg-black\/40,
+[data-woodos-theme="light"] .bg-black\/45,
+[data-woodos-theme="light"] .bg-black\/50,
+[data-woodos-theme="light"] .bg-black\/60,
+[data-woodos-theme="light"] .bg-black\/75 {
+  background-color: #EFEEE9 !important;
+}
+
+/* Non-shell nested bg-black containers (e.g. segmented tracks, inputs) turn soft warm neutral in Light Mode */
+[data-woodos-theme="light"] .bg-black:not(.woodos-shell):not(.woodos-logo-badge) {
+  background-color: #EFEEE9 !important;
 }
 
 [data-woodos-theme="light"] .hover\:bg-\[\#1B1B1F\]:hover,
 [data-woodos-theme="light"] .hover\:bg-\[\#1C1C20\]:hover,
 [data-woodos-theme="light"] .hover\:bg-\[\#1E1E22\]:hover,
+[data-woodos-theme="light"] .hover\:bg-\[\#232328\]:hover,
+[data-woodos-theme="light"] .hover\:bg-black\/70:hover,
+[data-woodos-theme="light"] .hover\:bg-white\/\[0\.02\]:hover,
+[data-woodos-theme="light"] .hover\:bg-white\/\[0\.03\]:hover,
 [data-woodos-theme="light"] .hover\:bg-white\/\[0\.04\]:hover,
 [data-woodos-theme="light"] .hover\:bg-white\/\[0\.08\]:hover,
+[data-woodos-theme="light"] .hover\:bg-white\/\[0\.1\]:hover,
 [data-woodos-theme="light"] .hover\:bg-white\/\[0\.14\]:hover {
-  background-color: rgba(20, 20, 22, 0.06) !important;
+  background-color: rgba(20, 20, 22, 0.07) !important;
 }
 
 [data-woodos-theme="light"] .bg-\[\#2C2C30\],
@@ -109,7 +125,9 @@ body:has([data-woodos-theme="light"]) {
   color: #FFFFFF !important;
 }
 
-[data-woodos-theme="light"] .bg-white {
+[data-woodos-theme="light"] .bg-white,
+[data-woodos-theme="light"] .bg-white\/85,
+[data-woodos-theme="light"] .bg-white\/90 {
   background-color: #141416 !important;
   color: #FFFFFF !important;
 }
@@ -132,6 +150,8 @@ body:has([data-woodos-theme="light"]) {
 [data-woodos-theme="light"] .bg-\[\#2C2C30\].text-white,
 [data-woodos-theme="light"] .bg-\[\#2A2A2E\].text-white,
 [data-woodos-theme="light"] .bg-white.text-black,
+[data-woodos-theme="light"] .bg-\[\#4C8DF6\],
+[data-woodos-theme="light"] .bg-\[\#4C8DF6\] *,
 [data-woodos-theme="light"] .woodos-logo-badge {
   color: #FFFFFF !important;
 }
@@ -143,8 +163,14 @@ body:has([data-woodos-theme="light"]) {
 [data-woodos-theme="light"] .text-white\/90,
 [data-woodos-theme="light"] .text-white\/85,
 [data-woodos-theme="light"] .text-white\/80,
-[data-woodos-theme="light"] .text-white\/75 {
+[data-woodos-theme="light"] .text-white\/75,
+[data-woodos-theme="light"] .text-white\/70 {
   color: #2C2C30 !important;
+}
+
+/* Auto-invert white-on-transparent monochrome logos in Light Mode so they stay crisp charcoal */
+[data-woodos-theme="light"] img[data-light-invert="true"] {
+  filter: invert(1) brightness(0.14);
 }
 
 [data-woodos-theme="light"] .text-white\/65,
@@ -161,6 +187,7 @@ body:has([data-woodos-theme="light"]) {
 [data-woodos-theme="light"] .border-white\/\[0\.06\],
 [data-woodos-theme="light"] .border-white\/\[0\.08\],
 [data-woodos-theme="light"] .border-white\/10,
+[data-woodos-theme="light"] .divide-white\/5 > :not([hidden]) ~ :not([hidden]),
 [data-woodos-theme="light"] .divide-white\/\[0\.05\] > :not([hidden]) ~ :not([hidden]) {
   border-color: rgba(20, 20, 22, 0.08) !important;
 }

@@ -51,7 +51,7 @@ const INV_TYPES = [
 ] as const;
 
 const inputCls =
-  "w-full h-10 rounded-xl bg-black/75 px-3 text-sm text-white placeholder:text-[#6E6E73] outline-none focus:ring-1 focus:ring-white/25";
+  "w-full h-10 rounded-xl bg-[#1B1B1F] px-3 text-sm text-white placeholder:text-[#6E6E73] outline-none focus:ring-1 focus:ring-white/25";
 
 // ==================== EDIT / ADD TRANSACTION MODAL ====================
 

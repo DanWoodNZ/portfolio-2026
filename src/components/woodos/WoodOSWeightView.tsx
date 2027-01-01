@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
-import { ChevronDown, Plus, Trash2 } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Calendar, ChevronDown, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 
 export interface WebWeightEntry {
   id: string;
@@ -49,7 +49,24 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
     entries[0] ? entries[0].weight_lbs.toFixed(1) : "248.4"
   );
   const [draftDate, setDraftDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [calMonthDate, setCalMonthDate] = useState<Date>(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+  const datePickerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+
+  useEffect(() => {
+    if (!datePickerOpen) return;
+    const onDocDown = (e: MouseEvent) => {
+      if (datePickerRef.current && !datePickerRef.current.contains(e.target as Node)) {
+        setDatePickerOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocDown);
+    return () => document.removeEventListener("mousedown", onDocDown);
+  }, [datePickerOpen]);
 
   const sortedDesc = useMemo(
     () => [...entries].sort((a, b) => (a.date < b.date ? 1 : -1)),
@@ -323,15 +340,123 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
               className="mt-1 w-full h-10 rounded-xl bg-[#1B1B1F] px-3 text-sm font-semibold tabular-nums text-white outline-none"
             />
           </label>
-          <label className="block flex-1 min-w-[150px]">
+          <div className="block flex-1 min-w-[175px] relative" ref={datePickerRef}>
             <span className="text-xs text-[#8E8E93]">Date</span>
-            <input
-              type="date"
-              value={draftDate}
-              onChange={(e) => setDraftDate(e.target.value)}
-              className="mt-1 w-full h-10 rounded-xl bg-[#1B1B1F] px-3 text-sm text-white outline-none"
-            />
-          </label>
+            <button
+              type="button"
+              onClick={() => {
+                const parts = draftDate.split("-").map(Number);
+                if (parts.length === 3) {
+                  setCalMonthDate(new Date(parts[0], parts[1] - 1, 1));
+                }
+                setDatePickerOpen((v) => !v);
+              }}
+              className="mt-1 w-full h-10 rounded-xl bg-[#1B1B1F] hover:bg-white/[0.08] px-3 text-sm font-medium text-white flex items-center justify-between transition-colors"
+            >
+              <span className="tabular-nums">{formatShortDate(draftDate)}</span>
+              <Calendar className="w-4 h-4 text-[#8E8E93]" />
+            </button>
+
+            {datePickerOpen && (() => {
+              const year = calMonthDate.getFullYear();
+              const month = calMonthDate.getMonth();
+              const firstWeekday = new Date(year, month, 1).getDay();
+              const daysInMonth = new Date(year, month + 1, 0).getDate();
+              const cells: Array<number | null> = [
+                ...Array.from({ length: firstWeekday }, () => null),
+                ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+              ];
+              const todayIso = new Date().toISOString().slice(0, 10);
+              const monthLabel = calMonthDate.toLocaleDateString("en-US", {
+                month: "long",
+                year: "numeric",
+              });
+
+              return (
+                <div className="absolute left-0 top-[72px] z-40 w-[280px] rounded-[22px] bg-[#141416] p-4 shadow-2xl border border-white/[0.08] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-white">{monthLabel}</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setCalMonthDate(new Date(year, month - 1, 1))}
+                        className="w-7 h-7 rounded-full bg-[#1B1B1F] hover:bg-white/10 flex items-center justify-center text-white"
+                        aria-label="Previous month"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCalMonthDate(new Date(year, month + 1, 1))}
+                        className="w-7 h-7 rounded-full bg-[#1B1B1F] hover:bg-white/10 flex items-center justify-center text-white"
+                        aria-label="Next month"
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-[#8E8E93]">
+                    {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
+                      <span key={i} className="py-1">
+                        {d}
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1">
+                    {cells.map((day, idx) => {
+                      if (day === null) return <span key={idx} className="h-8" />;
+                      const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+                      const isSel = iso === draftDate;
+                      const isToday = iso === todayIso;
+                      return (
+                        <button
+                          key={iso}
+                          type="button"
+                          onClick={() => {
+                            setDraftDate(iso);
+                            setDatePickerOpen(false);
+                          }}
+                          className={`h-8 rounded-full text-xs font-medium tabular-nums transition-colors ${
+                            isSel
+                              ? "bg-[#F294C2] text-[#141416] font-bold"
+                              : isToday
+                              ? "bg-[#1B1B1F] text-[#F294C2] font-semibold"
+                              : "text-white hover:bg-white/[0.08]"
+                          }`}
+                        >
+                          {day}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftDate(todayIso);
+                        const now = new Date();
+                        setCalMonthDate(new Date(now.getFullYear(), now.getMonth(), 1));
+                        setDatePickerOpen(false);
+                      }}
+                      className="text-xs font-semibold text-[#F294C2] hover:opacity-80"
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDatePickerOpen(false)}
+                      className="text-xs font-medium text-[#8E8E93] hover:text-white"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -352,7 +477,7 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
       <div className="bg-[#141416] rounded-[24px] p-6 select-none touch-none">
         <div className="flex items-center justify-between mb-4">
           <span className="text-xs font-medium text-[#8E8E93] tabular-nums">
-            {rangeCaption} · Drag to inspect
+            {rangeCaption}
           </span>
           <span
             className={`text-xs font-semibold tabular-nums ${

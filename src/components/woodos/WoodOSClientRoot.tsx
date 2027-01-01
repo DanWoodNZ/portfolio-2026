@@ -43,6 +43,8 @@ import WoodOSNoteShareModal, {
   CollaboratorAvatarStack,
   WebNoteShare,
 } from "./WoodOSNoteShareModal";
+import WoodOSRichNoteCanvas from "./WoodOSRichNoteCanvas";
+import { extractNotePreviewText } from "@/lib/woodos-note-doc";
 import seedBooks from "@/data/woodos/seed-books.json";
 import seedWeights from "@/data/woodos/seed-weights.json";
 import { SAMPLE_WOODFI_STORE, computeWoodFiDashboard } from "@/lib/woodos-finance";
@@ -1184,11 +1186,14 @@ export default function WoodOSClientRoot({
                         </span>
                       </div>
 
-                      {n.body.trim() && (
-                        <p className="text-xs text-[#8E8E93] line-clamp-2 leading-relaxed">
-                          {n.body}
-                        </p>
-                      )}
+                      {(() => {
+                        const preview = extractNotePreviewText(n.body);
+                        return preview ? (
+                          <p className="text-xs text-[#8E8E93] line-clamp-2 leading-relaxed">
+                            {preview}
+                          </p>
+                        ) : null;
+                      })()}
 
                       {n.share && n.share.access !== "off" && (
                         <div className="pt-0.5 flex items-center justify-between">
@@ -1223,7 +1228,7 @@ export default function WoodOSClientRoot({
                         if (noteMenuOpen) setNoteMenuOpen(false);
                         if (noteCategoryMenuOpen) setNoteCategoryMenuOpen(false);
                       }}
-                      className="w-full h-[94dvh] sm:h-auto sm:max-h-[85vh] sm:max-w-2xl bg-[#141416] rounded-t-[28px] sm:rounded-[28px] p-6 sm:p-8 flex flex-col shadow-2xl overflow-hidden"
+                      className="w-full h-[94dvh] sm:h-auto sm:max-h-[88vh] sm:max-w-3xl bg-[#141416] rounded-t-[28px] sm:rounded-[28px] p-6 sm:p-8 flex flex-col shadow-2xl overflow-y-auto"
                     >
                       {/* Top Bar: Fixed-width Category Dropdown + Date | Collaborators + Share + Ellipsis + Close */}
                       <motion.div
@@ -1450,15 +1455,13 @@ export default function WoodOSClientRoot({
                         />
                       </motion.div>
 
-                      <motion.textarea
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ duration: 0.18, delay: 0.04 }}
-                        value={activeNote.body}
-                        onChange={(e) => {
+                      <WoodOSRichNoteCanvas
+                        noteId={activeNote.id}
+                        rawBody={activeNote.body}
+                        onChangeRawBody={(nextBody) => {
                           const updated = {
                             ...activeNote,
-                            body: e.target.value,
+                            body: nextBody,
                             updated_at: new Date().toISOString(),
                           };
                           setNotes((p) =>
@@ -1466,8 +1469,6 @@ export default function WoodOSClientRoot({
                           );
                           pushSync({ entity: "note", action: "upsert", item: updated });
                         }}
-                        placeholder="Start typing..."
-                        className="w-full flex-1 bg-transparent text-[15.5px] leading-relaxed text-white/85 outline-none resize-none min-h-[340px]"
                       />
                     </motion.div>
                   </motion.div>

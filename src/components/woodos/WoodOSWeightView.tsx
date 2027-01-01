@@ -33,13 +33,8 @@ function formatShortDate(iso: string): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-function formatMD(iso: string): string {
-  const parts = iso.split("-").map(Number);
-  if (parts.length !== 3) return iso;
-  return `${parts[1]}/${parts[2]}`;
-}
-
 export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
+  const [nowMs] = useState(() => Date.now());
   const [range, setRange] = useState<RangeKey>("3M");
   const [scrubIdx, setScrubIdx] = useState<number | null>(null);
   const [showAdd, setShowAdd] = useState(false);
@@ -62,9 +57,16 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
     [entries]
   );
 
-  const chartEntries = useMemo(() => {
+  const { chartEntries, windowStartMs, windowEndMs } = useMemo(() => {
     const asc = [...sortedDesc].reverse();
-    if (range === "All" || asc.length === 0) return asc;
+    if (asc.length === 0) {
+      return { chartEntries: asc, windowStartMs: nowMs - 86400000, windowEndMs: nowMs };
+    }
+    const firstMs = new Date(asc[0].date + "T12:00:00").getTime();
+    const lastMs = new Date(asc[asc.length - 1].date + "T12:00:00").getTime();
+    if (range === "All") {
+      return { chartEntries: asc, windowStartMs: firstMs, windowEndMs: Math.max(lastMs, firstMs + 86400000) };
+    }
     const monthsMap: Record<Exclude<RangeKey, "All">, number> = {
       "1M": 1,
       "2M": 2,
@@ -72,12 +74,17 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
       "6M": 6,
       "1Y": 12,
     };
-    const last = new Date(asc[asc.length - 1].date + "T12:00:00");
-    const cutoff = new Date(last);
+    const endDate = new Date(Math.max(lastMs, nowMs));
+    const cutoff = new Date(endDate);
     cutoff.setMonth(cutoff.getMonth() - monthsMap[range]);
-    const filtered = asc.filter((e) => new Date(e.date + "T12:00:00") >= cutoff);
-    return filtered.length >= 2 ? filtered : asc.slice(-Math.min(asc.length, 4));
-  }, [sortedDesc, range]);
+    const startMs = cutoff.getTime();
+    const endMs = endDate.getTime();
+    const filtered = asc.filter((e) => {
+      const t = new Date(e.date + "T12:00:00").getTime();
+      return t >= startMs && t <= endMs;
+    });
+    return { chartEntries: filtered, windowStartMs: startMs, windowEndMs: endMs };
+  }, [sortedDesc, range, nowMs]);
 
   const activeEntry =
     scrubIdx !== null && chartEntries[scrubIdx] ? chartEntries[scrubIdx] : sortedDesc[0];
@@ -88,13 +95,18 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
     const high = Math.max(...(weights.length ? weights : [270]));
     const min = Math.floor((low - 5) / 10) * 10;
     const max = Math.max(min + 20, Math.ceil((high + 5) / 10) * 10);
-    const span = Math.max(1, max - min);
-    const pts = chartEntries.map((e, i) => ({
-      x: chartEntries.length > 1 ? (i / (chartEntries.length - 1)) * 100 : 50,
-      y: 100 - ((e.weight_lbs - min) / span) * 100,
-    }));
+    const spanY = Math.max(1, max - min);
+    const spanX = Math.max(1, windowEndMs - windowStartMs);
+    const pts = chartEntries.map((e) => {
+      const t = new Date(e.date + "T12:00:00").getTime();
+      const normX = Math.max(0, Math.min(1, (t - windowStartMs) / spanX));
+      return {
+        x: normX * 100,
+        y: 100 - ((e.weight_lbs - min) / spanY) * 100,
+      };
+    });
     return { minY: min, maxY: max, points: pts };
-  }, [chartEntries]);
+  }, [chartEntries, windowStartMs, windowEndMs]);
 
   const yTicks = useMemo(() => {
     const step = (maxY - minY) / 3;
@@ -102,13 +114,16 @@ export default function WoodOSWeightView({ entries, onAdd, onDelete }: Props) {
   }, [minY, maxY]);
 
   const xTicks = useMemo(() => {
-    if (chartEntries.length === 0) return [];
-    if (chartEntries.length <= 6) return chartEntries.map((e) => formatMD(e.date));
-    const n = chartEntries.length;
-    return [0, Math.floor(n / 5), Math.floor((n * 2) / 5), Math.floor((n * 3) / 5), Math.floor((n * 4) / 5), n - 1].map((i) =>
-      formatMD(chartEntries[i].date)
-    );
-  }, [chartEntries]);
+    const span = Math.max(1, windowEndMs - windowStartMs);
+    const multiYear = range === "All" && span > 365 * 2 * 86400 * 1000;
+    const multiMonth = span > 150 * 86400 * 1000;
+    return [0, 1, 2, 3, 4].map((i) => {
+      const d = new Date(windowStartMs + span * (i / 4));
+      if (multiYear) return String(d.getFullYear());
+      if (multiMonth) return d.toLocaleDateString("en-US", { month: "short" });
+      return `${d.getMonth() + 1}/${d.getDate()}`;
+    });
+  }, [windowStartMs, windowEndMs, range]);
 
   const linePath = useMemo(() => {
     if (points.length < 2) return "";
